@@ -25,6 +25,8 @@ export type TranslationServices = {
   configure: (room: string, message: { type: "language"; language: BedsideLanguage; voice: string }) => Promise<void>;
   /** Takes the translator out of the room. */
   stop: (room: string) => Promise<void>;
+  /** Wakes the translator ahead of a call that may want it, without bringing it into the call (`shouldWakeTranslator`). */
+  wake: (callID: string) => Promise<void>;
 };
 export type TranslationContext = { store: FamilyStore; now: number; house: Household; me: Member; input: Record<string, unknown>; services: TranslationServices };
 
@@ -46,6 +48,8 @@ export function translationServices(config: { apiKey: string; apiSecret: string;
       for (const d of await dispatch.listDispatch(room)) if (d.agentName === name()) await dispatch.deleteDispatch(d.id, room);
       for (const p of await rooms.listParticipants(room)) if (p.attributes?.["porch.translator"] === "1") await rooms.removeParticipant(room, p.identity);
     },
+    // A room of its own, never the call's: the translator doesn't join it, and stop() never sees it.
+    wake: async callID => { await dispatch.createDispatch(`porch-translator-wake-${callID}`, name(), { metadata: translatorWakeUp }); },
   };
 }
 
@@ -64,12 +68,27 @@ function ownVoices(house: Household): Record<string, string> {
   return Object.fromEntries(familyVoices(house).map(v => [v.memberID, v.id]));
 }
 
-/** Whether `me` can turn translation on for this call: one of its two ends, with the bedside on an app that supports it. */
-export function translationOffered(house: Household, call: Call, me: Member) {
+/** Whether `me` could turn translation on for this call once it's answered: one of its two ends, with the bedside on
+ * an app that supports it. */
+function translatable(house: Household, call: Call, me: Member) {
   const bedside = bedsideOf(house, call);
-  return !!translatorName() && call.state === "accepted" && !call.phone && me.role === "family" && [call.from, call.to].includes(me.id) &&
+  return !!translatorName() && !call.phone && me.role === "family" && [call.from, call.to].includes(me.id) &&
     call.left?.[me.id] === undefined && call.left?.[bedside?.id ?? ""] === undefined &&
     !!bedside?.features?.includes(translationFeature);
+}
+
+/** Whether `me` can turn translation on for this call: one of its two ends, with the bedside on an app that supports it. */
+export function translationOffered(house: Household, call: Call, me: Member) {
+  return call.state === "accepted" && translatable(house, call, me);
+}
+
+/** The job that only wakes the translator (translator/src/agent.ts, `isWakeUp`). */
+export const translatorWakeUp = JSON.stringify({ wake: true });
+/** LiveKit Cloud shuts the translator down when it's been idle, and starting it again took 10 to 20 seconds, which is
+ * longer than people wait before talking. So it's woken when someone who could turn translation on joins the call's
+ * room, ringing or answered, and is ready by the time they do. */
+export function shouldWakeTranslator(house: Household, call: Call, me: Member) {
+  return (call.state === "pending" || call.state === "accepted") && !call.translation?.on && translatable(house, call, me);
 }
 
 export async function handleTranslationAction(_action: string, { store, now, house, me, input, services }: TranslationContext) {

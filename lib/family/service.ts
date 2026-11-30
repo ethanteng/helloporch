@@ -24,7 +24,8 @@ import { doNotDisturbCode, inDoNotDisturb, noteDoNotDisturb } from "./do-not-dis
 import { dropVoice, elevenLabsVoices, handleVoiceAction, maintainVoices, voiceActions, voicesDue, type VoiceService } from "./voices.ts";
 import { handleTextAction, heldTextCount, maintainTexts, publicTexts, textActions } from "./texts.ts";
 import type { Translate } from "./translate.ts";
-import { handleTranslationAction, translationActions, translationFeature, translationOffered, translationServices, type TranslationServices } from "./translation.ts";
+import { handleTranslationAction, shouldWakeTranslator, translationActions, translationFeature, translationOffered, translationServices,
+  type TranslationServices } from "./translation.ts";
 
 export type FamilyDependencies = InboundDependencies & { media?: MediaStore; sendAlert?: (device: VoIPRegistration, alert: MessageAlert) => Promise<PushResult>;
   synthesize?: Synthesize; translate?: Translate; voices?: VoiceService;
@@ -941,6 +942,11 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
       token.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true,
         canPublishData: !call.phone && canAddPhoneGuests(me) && [call.from, call.to].includes(me.id), canUpdateOwnMetadata: false,
         canPublishSources: call.mode === "voice" ? [TrackSource.MICROPHONE] : [TrackSource.MICROPHONE, TrackSource.CAMERA] });
+      if (shouldWakeTranslator(house, call, me)) {
+        // Translation still starts without it, only more slowly, so a failure here doesn't hold up the call.
+        const wake = async () => { try { await (dependencies.translationServices ?? translationServices)(configuration).wake(call.id); } catch { /* see above */ } };
+        if (dependencies.afterResponse) dependencies.afterResponse(wake); else await wake();
+      }
       return callJSON({ token: await token.toJwt(), serverUrl: configuration.serverUrl, room: roomName });
     }
     return callJSON({ state: snapshot(house, me, now, pushable), ...(caregiverAction ? { admin: adminState(house, now, pushable) } : {}), ...(action === "registerVoIP" ? { pushReady: pushable(me.voip) } : {}), ...(action === "registerAlerts" ? { alertsReady: pushable(me.alerts) } : {}), ...(issuedCode && result ? { code: issuedCode, invitationID: result.inviteID, expiresAt: result.expiresAt } : {}) });
