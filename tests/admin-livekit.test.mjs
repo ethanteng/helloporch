@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { currentSession, signIn } from '../lib/admin/auth.ts';
-import { detailLimits, liveKitMonth, participantKind, sessionKey, sessionTotals } from '../lib/admin/livekit.ts';
+import { detailLimits, listLimits, liveKitMonth, monthKey, participantKind, sessionTotals, settleSeconds } from '../lib/admin/livekit.ts';
 import { hashPassword } from '../lib/admin/password.ts';
 
 // Fake storage and a fake LiveKit Cloud API: nothing here reaches LiveKit or Redis.
@@ -59,30 +59,39 @@ function fakeLiveKit(sessions, { pageSize = 2, status = {} } = {}) {
     for (const [prefix, code] of Object.entries(status)) if (u.pathname.startsWith(prefix)) return new Response('{}', { status: typeof code === 'function' ? code() : code });
     if (u.pathname === '/v0/projects') return Response.json({ items: [{ id: 'p_other', subdomain: 'someone-else' }, { id: 'p_porch', subdomain: 'helloporch-3hke25cy' }], pageInfo: { hasMore: false } });
     if (u.pathname === '/v0/projects/p_porch/sessions') {
-      assert.equal(u.searchParams.get('filter.range.startTime'), '2026-11-01T00:00:00.000Z');
-      const start = Number(u.searchParams.get('page.cursor') || 0), page = sessions.slice(start, start + pageSize);
-      const more = start + pageSize < sessions.length;
-      return Response.json({ items: page, pageInfo: { hasMore: more, nextCursor: more ? String(start + pageSize) : '' } });
+      const since = Date.parse(u.searchParams.get('filter.range.startTime'));
+      assert.ok(since >= Date.parse('2026-11-01T00:00:00Z'));
+      assert.equal(u.searchParams.get('sortOrder'), 'SORT_ORDER_ASC');
+      const size = Number(u.searchParams.get('page.pageSize')) || pageSize;
+      const inRange = sessions.filter(x => Date.parse(x.startedAt) >= since).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+      const start = Number(u.searchParams.get('page.cursor') || 0), page = inRange.slice(start, start + size);
+      const more = start + size < inRange.length;
+      return Response.json({ items: page, pageInfo: { hasMore: more, nextCursor: more ? String(start + size) : '' } });
     }
     const id = u.pathname.split('/').pop();
     return Response.json({ session: {}, ...(details[id] ? { detail: details[id] } : {}) });
   };
   return { fetcher, asked };
 }
-const closed = id => ({ sessionId: id, roomName: 'x', status: 'SESSION_STATUS_CLOSED', hasDetailData: true });
+// Sessions days before `now`, a minute apart, so they're all past the two hours a month waits to settle.
+const closed = (id, i = 0) => ({ sessionId: id, roomName: 'x', status: 'SESSION_STATUS_CLOSED', hasDetailData: true, startedAt: new Date((now - 5 * 86400 + i * 60) * 1000).toISOString() });
 
 test("this month's use adds up every session, and finished ones are read once", async () => {
   const store = new MemoryStore(), session = await admin(store);
-  const live = { sessionId: 'RM_live', roomName: 'x', status: 'SESSION_STATUS_ACTIVE', hasDetailData: false };
+  const live = { sessionId: 'RM_live', roomName: 'x', status: 'SESSION_STATUS_ACTIVE', hasDetailData: false, startedAt: new Date((now - 600) * 1000).toISOString() };
   details.RM_live = { connectionSeconds: '30', bandwidthOut: '1000', participants: [] };
-  const lk = fakeLiveKit([closed('RM_paired'), closed('RM_phone'), closed('RM_inbound'), live]);
+  const lk = fakeLiveKit([closed('RM_paired', 0), closed('RM_phone', 1), closed('RM_inbound', 2), live]);
   const month = await liveKitMonth(session, store, now, settings, lk.fetcher);
   assert.deepEqual(month, { from: Date.parse('2026-11-01T00:00:00Z') / 1000, resetsAt: Date.parse('2026-12-01T00:00:00Z') / 1000, sessions: 4, pending: 1,
     totals: { webrtc: 4113 + 168 + 48 + 30, agent: 600, sip: 166 + 61, listened: 905, bytesOut: 832729175 + 932994 + 340645 + 1000 } });
   // Totals only: no one's name or identity is kept.
-  const kept = await store.get(sessionKey('RM_paired'));
-  assert.ok(kept && !kept.includes('Mom') && !kept.includes('0d7d2c1e'));
-  assert.equal(await store.get(sessionKey('RM_live')), null);
+  // Totals only: no one's name or identity is kept, and the session still going isn't counted yet.
+  const kept = JSON.parse(await store.get(monthKey(month.from)));
+  assert.ok(!JSON.stringify(kept).includes('Mom') && !JSON.stringify(kept).includes('0d7d2c1e'));
+  assert.equal(kept.sessions, 3);
+  assert.ok(!('RM_live' in kept.counted));
+  // Counted through the session still going, the first one that isn't, but never closer to now than it takes to settle.
+  assert.equal(kept.through, now - settleSeconds);
   // The next load reads only the list and the session still going.
   lk.asked.length = 0;
   assert.deepEqual((await liveKitMonth(session, store, now, settings, lk.fetcher)).totals, month.totals);
@@ -91,7 +100,7 @@ test("this month's use adds up every session, and finished ones are read once", 
 
 test("a load reads a share of the details, and stops when LiveKit says it's busy", async () => {
   const store = new MemoryStore(), session = await admin(store);
-  const many = Array.from({ length: detailLimits.perLoad + 5 }, (_, i) => closed(`RM_s${i}`));
+  const many = Array.from({ length: detailLimits.perLoad + 5 }, (_, i) => closed(`RM_s${i}`, i));
   for (const s of many) details[s.sessionId] = { connectionSeconds: '60', bandwidthOut: '0', participants: [] };
   const lk = fakeLiveKit(many, { pageSize: 100 });
   const first = await liveKitMonth(session, store, now, settings, lk.fetcher);
@@ -108,14 +117,14 @@ test("a load reads a share of the details, and stops when LiveKit says it's busy
     if (response.status === 200 && new URL(url).pathname.includes('/sessions/')) return Response.json({ session: {}, detail: details.RM_s0 });
     return response;
   });
-  assert.equal(limited.sessions, many.length);
+  assert.equal(limited.sessions, 3);
   assert.equal(limited.totals.webrtc, 60 * 3);
   assert.equal(limited.pending, many.length - 3);
 });
 
 test('a load stops reading details after its few seconds, so the page never waits long', async () => {
   const store = new MemoryStore(), session = await admin(store);
-  const many = Array.from({ length: 12 }, (_, i) => closed(`RM_t${i}`));
+  const many = Array.from({ length: 12 }, (_, i) => closed(`RM_t${i}`, i));
   for (const s of many) details[s.sessionId] = { connectionSeconds: '60', bandwidthOut: '0', participants: [] };
   const lk = fakeLiveKit(many, { pageSize: 100 });
   const slow = async (url, init) => { if (new URL(url).pathname.includes('/sessions/')) await new Promise(r => setTimeout(r, 40)); return lk.fetcher(url, init); };
@@ -127,6 +136,29 @@ test('a load stops reading details after its few seconds, so the page never wait
     assert.ok(month.pending > 0 && month.pending < many.length, `pending ${month.pending}`);
     assert.equal(month.totals.webrtc, 60 * (many.length - month.pending));
   } finally { detailLimits.seconds = seconds; }
+});
+
+test('a month longer than a load lists is counted in the end, and two loads at once count each session once', async () => {
+  const store = new MemoryStore(), session = await admin(store);
+  const many = Array.from({ length: 8 }, (_, i) => closed(`RM_m${i}`, i));
+  for (const s of many) details[s.sessionId] = { connectionSeconds: '60', bandwidthOut: '0', participants: [] };
+  const lk = fakeLiveKit(many);
+  const limits = { ...listLimits };
+  Object.assign(listLimits, { pages: 1, pageSize: 3 });
+  try {
+    const loads = [];
+    for (let i = 0; i < 5; i++) loads.push(await liveKitMonth(session, store, now, settings, lk.fetcher));
+    // After the first, a page starts with the session the month is counted through, so it brings two new ones.
+    assert.deepEqual(loads.map(m => [m.sessions, m.pending]), [[3, 1], [5, 1], [7, 1], [8, 0], [8, 0]]);
+    assert.equal(loads[4].totals.webrtc, 60 * 8);
+    // A load lists one page, from where the month is counted through, never from the start again.
+    assert.equal(lk.asked.filter(p => p.endsWith('/sessions')).length, 5);
+    const fresh = new MemoryStore(), at = await admin(fresh);
+    const both = await Promise.all([liveKitMonth(at, fresh, now, settings, lk.fetcher), liveKitMonth(at, fresh, now, settings, lk.fetcher)]);
+    assert.ok(both.every(m => m.sessions <= 3));
+    for (let i = 0; i < 5; i++) await liveKitMonth(at, fresh, now, settings, lk.fetcher);
+    assert.equal(JSON.parse(await fresh.get(monthKey(both[0].from))).sessions, 8);
+  } finally { Object.assign(listLimits, limits); }
 });
 
 test('a sign-in that has expired, or can’t read the project, says so; none set up reads nothing', async () => {
