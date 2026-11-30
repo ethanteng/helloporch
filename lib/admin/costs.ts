@@ -50,7 +50,7 @@ export function twilioCosts(accountSID: string, authToken: string, fetcher: type
     const items: Record<string, unknown>[] = [];
     let next: string | undefined = `/2010-04-01/Accounts/${accountSID}${path}`;
     for (let page = 0; next && page < most; page++) {
-      const response = await fetcher(`https://api.twilio.com${next}`, { headers: { authorization }, signal: AbortSignal.timeout(8_000), cache: "no-store" });
+      const response = await fetcher(`https://api.twilio.com${next}`, { headers: { authorization }, redirect: "error", signal: AbortSignal.timeout(8_000), cache: "no-store" });
       if (!response.ok) throw new Error(`Twilio answered ${response.status}.`);
       const body = await response.json() as Record<string, unknown>;
       if (Array.isArray(body[key])) items.push(...body[key] as Record<string, unknown>[]);
@@ -101,7 +101,7 @@ export function twilioCosts(accountSID: string, authToken: string, fetcher: type
 export function elevenLabsPlan(key: string, fetcher: typeof fetch = fetch): NonNullable<CostServices["voices"]> {
   return {
     async plan() {
-      const response = await fetcher("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": key }, signal: AbortSignal.timeout(8_000), cache: "no-store" });
+      const response = await fetcher("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": key }, redirect: "error", signal: AbortSignal.timeout(8_000), cache: "no-store" });
       if (!response.ok) throw new Error(`ElevenLabs answered ${response.status}.`);
       const body = await response.json() as Record<string, unknown>;
       const used = Number(body.character_count), limit = Number(body.character_limit), resetsAt = Number(body.next_character_count_reset_unix);

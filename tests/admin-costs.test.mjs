@@ -97,7 +97,8 @@ test("Twilio's usage, calls and texts are read across pages and parsed", async (
     '/Calls.json?Page=1': { calls: [{ sid: 'CA2', parent_call_sid: 'CA1', from: '+14155550100', to: 'sip:x@livekit', start_time: 'Tue, 12 Jan 2027 08:00:01 +0000', duration: '599', price: null }], next_page_uri: null },
     '/Messages.json': { messages: [{ from: '+14155550100', to: '+15105550123', date_sent: 'Tue, 12 Jan 2027 09:00:00 +0000', price: '-0.0083' }], next_page_uri: null },
   };
-  const fetcher = async url => {
+  const fetcher = async (url, init) => {
+    assert.equal(init.redirect, 'error');
     const path = new URL(url).pathname.replace('/2010-04-01/Accounts/AC00000000000000000000000000000000', '') + (url.includes('Page=1') ? '?Page=1' : '');
     asked.push(decodeURIComponent(url));
     return Response.json(pages[path]);
@@ -119,7 +120,7 @@ test("Twilio's usage, calls and texts are read across pages and parsed", async (
 });
 
 test('the ElevenLabs plan is read, and a key that can’t read it fails', async () => {
-  const plan = elevenLabsPlan('key', async (_url, init) => { assert.equal(init.headers['xi-api-key'], 'key'); return Response.json({ tier: 'starter', character_count: 18420, character_limit: 30000, next_character_count_reset_unix: 1_800_100_000 }); });
+  const plan = elevenLabsPlan('key', async (_url, init) => { assert.equal(init.headers['xi-api-key'], 'key'); assert.equal(init.redirect, 'error'); return Response.json({ tier: 'starter', character_count: 18420, character_limit: 30000, next_character_count_reset_unix: 1_800_100_000 }); });
   assert.deepEqual(await plan.plan(), { used: 18420, limit: 30000, resetsAt: 1_800_100_000 });
   await assert.rejects(elevenLabsPlan('key', async () => Response.json({ detail: 'missing_permissions' }, { status: 401 })).plan());
 });

@@ -25,7 +25,7 @@ export function counting(translate: Translate, usage: Usage): Translate {
 /** Sends the counts once, giving up after a few seconds: the translator is shutting down. */
 export async function sendReport(report: Report, usage: Usage, fetcher: typeof fetch = fetch) {
   const { url, ...proof } = report;
-  const response = await fetcher(url, { method: "POST", headers: { "Content-Type": "application/json" },
+  const response = await fetcher(url, { method: "POST", headers: { "Content-Type": "application/json" }, redirect: "error",
     body: JSON.stringify({ ...proof, seconds: Math.round(usage.seconds), sentences: usage.sentences, characters: usage.characters }),
     signal: AbortSignal.timeout(5_000) });
   if (!response.ok) throw new Error(`The calling server didn't take the report (${response.status}).`);

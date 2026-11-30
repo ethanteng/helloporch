@@ -26,7 +26,7 @@ test("each sentence sent to be translated is counted", async () => {
 
 test("the report sends the counts and the stretch's proof, never its address", async () => {
   const sent: { url: string; body: unknown }[] = [];
-  const ok = (async (url: string, init: RequestInit) => { sent.push({ url, body: JSON.parse(String(init.body)) }); return new Response(null, { status: 204 }); }) as typeof fetch;
+  const ok = (async (url: string, init: RequestInit) => { assert.equal(init.redirect, "error"); sent.push({ url, body: JSON.parse(String(init.body)) }); return new Response(null, { status: 204 }); }) as typeof fetch;
   await sendReport(report, { seconds: 61.4, sentences: 12, characters: 840 }, ok);
   assert.deepEqual(sent, [{ url: report.url, body: { householdID: "house-1", callID: "call-1", stretch: "stretch-1", token: "signed", seconds: 61, sentences: 12, characters: 840 } }]);
   const refused = (async () => new Response(null, { status: 403 })) as typeof fetch;
