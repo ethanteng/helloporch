@@ -137,7 +137,9 @@ export async function porchCosts(session: AdminSession, store: FamilyStore, rang
     // A household set up by hand has its number only in the route that rings it (numbers.ts, inbound.ts).
     if (Array.isArray(numbers)) await Promise.all(numbers.filter(n => !owner.has(n)).map(async number => {
       const raw = await store.get(`phone-number:${number}`).catch(() => null);
-      const householdID = raw ? (JSON.parse(raw) as { householdID?: unknown }).householdID : undefined;
+      // A route that isn't the JSON Porch writes is no one's. One bad value must not blank the page.
+      let householdID: unknown;
+      try { householdID = raw ? (JSON.parse(raw) as { householdID?: unknown }).householdID : undefined; } catch { return; }
       if (typeof householdID === "string" && houses.some(h => h.id === householdID)) owner.set(number, householdID);
     }));
     const byPorch = new Map(porches.map(p => [p.id, p]));

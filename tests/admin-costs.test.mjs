@@ -195,6 +195,22 @@ test("a Porch set up by hand gets its Twilio costs through its number's route", 
   assert.equal(without.porches.find(p => p.id === 'mom').phone, undefined);
 });
 
+test("a number route that isn't JSON leaves that number unmatched", async () => {
+  const store = new MemoryStore();
+  await households(store, house('mom'));
+  await store.create('phone-number:+19785550100', 'not-json');
+  const session = await admin(store);
+  const twilio = {
+    usage: async () => ({ total: 0, numbers: 0, calls: 0, texts: 0, voicemail: 0, other: 0 }),
+    numbers: async () => ['+19785550100'],
+    calls: async () => ({ complete: true, calls: [{ sid: 'CA1', from: '+19785550100', to: '+16505550000', at: now - day, seconds: 30, price: 0.02 }] }),
+    texts: async () => ({ complete: true, texts: [] }),
+  };
+  const result = await porchCosts(session, store, { from: now - 30 * day, to: now }, now, { twilio });
+  assert.equal(result.porches.find(p => p.id === 'mom').phone, undefined);
+  assert.deepEqual(result.twilioByPorch.unmatched, { seconds: 30, price: 0.02 });
+});
+
 test('a service that fails shows as unavailable, and one not set up is left out', async () => {
   const store = new MemoryStore();
   await households(store, house('rose', '+15105550123'));
