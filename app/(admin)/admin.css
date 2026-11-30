@@ -197,6 +197,8 @@ table.narrow td:first-child { overflow-wrap: anywhere; }
   #porches-help { position-anchor: --porches-help; }
   #activity-help-button { anchor-name: --activity-help; }
   #activity-help { position-anchor: --activity-help; }
+  #costs-help-button { anchor-name: --costs-help; }
+  #costs-help { position-anchor: --costs-help; }
   .pop { inset: auto; margin: 4px 0 0; position-area: bottom span-right; position-try-fallbacks: flip-inline; }
   .pop.end { position-area: bottom span-left; }
 }
@@ -312,6 +314,37 @@ table.narrow td:first-child { overflow-wrap: anywhere; }
 .tag.good { background: var(--good-bg); color: var(--good); }
 .tag.warn { background: var(--warn-bg); color: var(--warn); }
 .tag.muted { color: var(--muted); }
+
+/* Costs: a tile for each service, then each Porch's use. */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .tiles { grid-template-columns: minmax(0, 1fr); } }
+.tile { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.tile h2 { margin: 0; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.tile p { margin: 0; }
+.big { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; margin-top: 2px; }
+.big .of { font-size: 1rem; color: var(--muted); font-weight: 500; }
+.small { font-size: 0.85rem; }
+.meter { display: block; width: 100%; height: 8px; margin: 8px 0 4px; }
+.meter .track { fill: var(--tag-bg); }
+.meter .fill { fill: var(--s1); }
+.meter.warn .fill { fill: var(--warn); }
+.split { list-style: none; padding: 0; margin: 8px 0 0; font-size: 0.88rem; }
+.split li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; color: var(--muted); }
+.split b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.elsewhere { font-size: 0.92rem; margin: 0; }
+.costs .porch-rows { min-width: 760px; }
+.costs .cols { grid-template-columns: minmax(170px, 1.5fr) repeat(5, minmax(96px, 0.7fr)) 24px; }
+.costs .panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.porch-other { min-height: 50px; padding-block: 12px; border-bottom: 1px solid var(--line); }
+.block + .block { margin-top: 18px; }
+.rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.rows li { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: baseline; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.rows li:first-child { border-top: 0; }
+.rows .k { color: var(--muted); }
+.rows .v { text-align: right; font-variant-numeric: tabular-nums; }
+.block .quiet { margin-top: 8px; }
+@media (max-width: 700px) { .costs .panel { grid-template-columns: minmax(0, 1fr); } }
 
 .facts { display: grid; gap: 16px; margin: 0; max-width: 760px; }
 .facts > div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }

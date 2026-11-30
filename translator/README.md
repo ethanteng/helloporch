@@ -32,6 +32,11 @@ what was heard and what was said; the bedside shows what is said to it.
 
 Nothing that's said is stored or logged.
 
+When it leaves a call, it tells the calling server what that stretch used, for the admin Costs page: how long it was
+in the call, how many sentences it sent to Claude and how many characters it asked ElevenLabs to say (`src/report.ts`).
+The server gives it the address and a token for that stretch alone in the dispatch's metadata; servers without
+`PORCH_SERVER_ORIGIN` don't, and nothing is sent.
+
 ## Running it
 
 ```bash

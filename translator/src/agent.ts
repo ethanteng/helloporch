@@ -5,6 +5,7 @@ import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, ParticipantKind,
 import { Interpreter, type Message, type Side } from "./interpreter.ts";
 import { isLanguage, languages, type Language } from "./languages.ts";
 import { readAhead } from "./read-ahead.ts";
+import { counting, parseReport, sendReport, type Report, type Usage } from "./report.ts";
 import { claudeTranslator } from "./translate.ts";
 import { elevenLabsVoice, firstVoiceThatSpeaks, VoiceDidNotStart, voiceSampleRate } from "./voice.ts";
 
@@ -20,9 +21,10 @@ export const trackNames: Record<Side, string> = { bedside: "porch-translation-be
 
 /** The dispatch's metadata: who the bedside is, its language and voice, the family's, and who turned translation on
  * (`by`; older servers don't send it). `ownVoices`: caregivers' own recorded voices, by their identity on the call, which
- * say their own words to the bedside (older servers and households without one don't send it). */
+ * say their own words to the bedside (older servers and households without one don't send it). `report`: where to send
+ * what this stretch used when the translator leaves (src/report.ts; older servers don't send it). */
 export type JobConfig = { bedside: string; bedsideLanguage: Language; bedsideVoice: string; familyLanguage: Language; familyVoice: string; by?: string;
-  ownVoices?: Record<string, string> };
+  ownVoices?: Record<string, string>; report?: Report };
 
 export function parseJobConfig(metadata: string): JobConfig {
   const value: unknown = JSON.parse(metadata);
@@ -33,8 +35,10 @@ export function parseJobConfig(metadata: string): JobConfig {
   // A malformed entry is left out: that person is heard in the listed voice.
   const ownVoices = v.ownVoices && typeof v.ownVoices === "object" && !Array.isArray(v.ownVoices)
     ? Object.fromEntries(Object.entries(v.ownVoices).filter(([who, voice]) => who && who !== v.bedside && typeof voice === "string" && voice)) : {};
+  // A report it can't use is left out: the translation works the same, uncounted.
+  const report = parseReport(v.report);
   return { bedside: v.bedside, bedsideLanguage: v.bedsideLanguage, bedsideVoice: v.bedsideVoice, familyLanguage: v.familyLanguage, familyVoice: v.familyVoice,
-    ...(typeof v.by === "string" && v.by ? { by: v.by } : {}), ...(Object.keys(ownVoices).length ? { ownVoices } : {}) };
+    ...(typeof v.by === "string" && v.by ? { by: v.by } : {}), ...(Object.keys(ownVoices).length ? { ownVoices } : {}), ...(report ? { report } : {}) };
 }
 
 /** A job that only wakes the translator up: the calling server sends one when a call that may want translation
@@ -66,6 +70,9 @@ export default defineAgent({
     const room = ctx.room;
     const voices: Record<Side, string> = { bedside: config.bedsideVoice, family: config.familyVoice };
     const ownVoices = new Map(Object.entries(config.ownVoices ?? {}));
+    // What this stretch used, counted from when it's in the call, and sent to the calling server when it leaves.
+    const usage: Usage = { seconds: 0, sentences: 0, characters: 0 };
+    let joinedAt: number | undefined;
 
     // One track per side, so each side hears only the translation meant for it. They're published once listening has
     // begun (below), and the voice waits for them.
@@ -96,7 +103,7 @@ export default defineAgent({
           await arrived;
           const own = to === "bedside" ? ownVoices.get(speaker) : undefined;
           const voice = readAhead(firstVoiceThatSpeaks(own ? [own, voices[to]] : [voices[to]],
-            (voiceID, signal) => elevenLabsVoice(piece.trim(), voiceID, language, elevenLabsKey, signal),
+            (voiceID, signal) => { usage.characters += piece.trim().length; return elevenLabsVoice(piece.trim(), voiceID, language, elevenLabsKey, signal); },
             // A voice that failed, as one removed during the call does, isn't tried again on this call; a slow one is.
             (_voiceID, error) => {
               if (!(error instanceof VoiceDidNotStart)) ownVoices.delete(speaker);
@@ -117,7 +124,7 @@ export default defineAgent({
       if (pending.length) await source.captureFrame(new AudioFrame(pending, voiceSampleRate, 1, pending.length));
       await source.waitForPlayout();
     };
-    const interpreter = new Interpreter(config, { translate: claudeTranslator(), speak, send, now: Date.now, log });
+    const interpreter = new Interpreter(config, { translate: counting(claudeTranslator(), usage), speak, send, now: Date.now, log });
 
     // Speech recognition for each person on the call, restarted when the bedside's language changes. Audio that
     // arrives while recognition is still connecting is kept and sent once it has.
@@ -188,11 +195,17 @@ export default defineAgent({
     ctx.addShutdownCallback(async () => {
       send({ type: "state", on: false, language: interpreter.bedsideLanguage }, "everyone");
       for (const listener of [...listeners.values()]) listener.stop();
+      if (config.report && joinedAt !== undefined) {
+        usage.seconds = (Date.now() - joinedAt) / 1000;
+        try { await sendReport(config.report, usage); log(`reported ${Math.round(usage.seconds)} s, ${usage.sentences} sentences, ${usage.characters} characters`); }
+        catch (error) { log("couldn't report what translation used", error); }
+      }
     });
 
     // Listening comes first: the apps show translation as ready once the translator is in the call, and people start
     // talking then. Everything above is in place before connecting, so no one's voice arrives before it's heard.
     await ctx.connect(undefined, AutoSubscribe.AUDIO_ONLY);
+    joinedAt = Date.now();
     listenToEveryone();
     published = Promise.all((["bedside", "family"] as const).map(side => room.localParticipant!.publishTrack(
       LocalAudioTrack.createAudioTrack(trackNames[side], sources[side]), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }))));
