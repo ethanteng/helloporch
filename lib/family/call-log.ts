@@ -80,10 +80,18 @@ async function settlePhoneCalls(entries: CallLogEntry[], records: PhoneCallRecor
     try { found = await records(from(waiting[0])!, waiting[0].number!, Math.min(...times), Math.max(...times)); }
     catch { return; }
     const near = (record: PhoneCallRecord, entry: CallLogEntry) => Math.abs(record.createdAt - entry.startedAt);
+    // One record belongs to one call: the one it was dialed closest to. An equal gap goes to the earlier call, which
+    // still owns it after that call is settled, so a later read can't save the same record on the next call too.
+    const owns = (record: PhoneCallRecord, entry: CallLogEntry) => calls.every(other => {
+      if (other.id === entry.id) return true;
+      const mine = near(record, entry), theirs = near(record, other);
+      if (mine !== theirs) return mine < theirs;
+      if (entry.startedAt !== other.startedAt) return entry.startedAt < other.startedAt;
+      return entry.id < other.id;
+    });
     for (const entry of waiting) {
-      // The record dialed closest to when Porch did, unless it's closer to another of these calls.
-      const record = found.filter(r => r.createdAt >= entry.startedAt - dialWindow.before && r.createdAt <= entry.startedAt + dialWindow.after &&
-        calls.every(other => near(r, entry) <= near(r, other))).sort((a, b) => near(a, entry) - near(b, entry))[0];
+      const record = found.filter(r => r.createdAt >= entry.startedAt - dialWindow.before && r.createdAt <= entry.startedAt + dialWindow.after && owns(r, entry))
+        .sort((a, b) => near(a, entry) - near(b, entry) || a.createdAt - b.createdAt)[0];
       const result = record ? settledCall(entry, record) : entry.startedAt + recordedWithin < now ? { ...entry, unrecorded: true as const } : undefined;
       if (result) settled.set(entry.id, result);
     }

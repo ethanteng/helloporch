@@ -333,6 +333,29 @@ test("a call to a phone is matched with its own household's record dialed closes
   assert.equal(earlier.outcome, 'dialed', "neither the second call's record nor the other household's is the first one's");
 });
 
+test("a record exactly between two calls is saved on only the earlier one", async () => {
+  process.env.PORCH_PHONE_NUMBERS = '+14155550123';
+  const records = [];
+  const f = fixture({ phoneCallRecords: () => async () => records }), { bedside } = await f.setup();
+  const dial = phoneDialer(f, bedside.state.householdID);
+  // Twilio notes a call a second after Porch dials it. Two seconds apart, that first record is just as close to the next call.
+  const first = await dial('+14155550123', 'David');
+  f.advance(2); const second = await dial('+14155550123', 'David');
+  records.push({ createdAt: first + 1, status: 'completed', startedAt: first + 8, endedAt: first + 68 });
+  f.advance(30);
+  let [latest, earlier] = await f.history(bedside.credential);
+  assert.deepEqual([earlier.outcome, earlier.answeredAt, earlier.endedAt], ['answered', first + 8, first + 68]);
+  assert.equal(latest.outcome, 'dialed', 'the later call does not take a record that is just as close to the earlier one');
+  // The saved call still owns that record, so the next read doesn't give it to the call that is still open.
+  [latest, earlier] = await f.history(bedside.credential);
+  assert.equal(latest.outcome, 'dialed');
+  assert.equal(earlier.outcome, 'answered');
+  records.push({ createdAt: second + 1, status: 'no-answer', startedAt: second + 1, endedAt: second + 40 });
+  [latest, earlier] = await f.history(bedside.credential);
+  assert.deepEqual([latest.outcome, latest.endedAt, latest.answeredAt], ['missed', second + 40, undefined]);
+  assert.deepEqual([earlier.outcome, earlier.answeredAt], ['answered', first + 8]);
+});
+
 test('a call to a phone saved without its caller ID goes by the Porch number the household has', async () => {
   process.env.PORCH_PHONE_NUMBERS = '+14155550123';
   const asked = [];
