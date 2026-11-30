@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { isUnavailable, porchCosts, type LongCall, type PorchCost } from "../../../../../lib/admin/costs.ts";
+import { buildPlan, liveKitMonth, listeningDollarsPerMinute } from "../../../../../lib/admin/livekit.ts";
 import { listPorches } from "../../../../../lib/admin/porches.ts";
 import { adminRequest, requireAdmin } from "../../../../../lib/admin/request.ts";
 import { pacificDay, usagePresets, usageRange } from "../../../../../lib/admin/usage.ts";
@@ -22,10 +23,20 @@ function length(seconds: number) {
   const m = Math.round(seconds / 60), h = Math.floor(m / 60);
   return m < 1 ? "<1 min" : h ? `${h} h ${m % 60} min` : `${m} min`;
 }
+// LiveKit's allowances start again at midnight UTC on the 1st, so that day is named in UTC, not Pacific time.
+const utcMonthDay = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
 const kinds: Record<LongCall["kind"], string> = { voice: "Voice", video: "Video", phone: "Phone" };
 const voiceTotal = (p: PorchCost) => p.voices.announcements + p.voices.texts + p.voices.voicemail + p.translation.characters;
 const twilioTotal = (p: PorchCost) => p.phone && p.texts ? p.phone.price + p.texts.price : undefined;
 const sumOf = (porches: PorchCost[], pick: (p: PorchCost) => number) => porches.reduce((n, p) => n + pick(p), 0);
+/** How much of an allowance is used, as a bar that turns amber at `planWarning`. */
+function meter(fraction: number, label: string) {
+  return (
+    <svg className={fraction >= planWarning ? "meter warn" : "meter"} viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label={`${Math.round(fraction * 100)}% of ${label} used`}>
+      <rect className="track" width="100" height="8" rx="4" /><rect className="fill" width={Math.min(100, fraction * 100)} height="8" rx="4" />
+    </svg>
+  );
+}
 const chevron = <svg className="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
 
 export default async function CostsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -34,7 +45,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
   const params = await searchParams, range = usageRange(params, now);
   const typed = (value: string | string[] | undefined) => typeof value === "string" ? value.slice(0, 10) : undefined;
   const fields = "custom" in range ? range.custom : range.error ? { from: typed(params.from) ?? "", to: typed(params.to) ?? "" } : { from: pacificDay(range.from), to: pacificDay(now) };
-  const [rows, report] = await Promise.all([listPorches(session, store), porchCosts(session, store, range, now)]);
+  const [rows, report, liveKit] = await Promise.all([listPorches(session, store), porchCosts(session, store, range, now), liveKitMonth(session, store, now)]);
   const costByID = new Map(report.porches.map(p => [p.id, p]));
   const listed = rows.flatMap(row => { const cost = costByID.get(row.id); return cost ? [{ row, cost }] : []; });
   const porches = listed.map(({ cost }) => cost);
@@ -49,6 +60,15 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
   const appVoice = sumOf(porches, p => p.app.voice), appVideo = sumOf(porches, p => p.app.video);
   const translated = { seconds: sumOf(porches, p => p.translation.seconds), sentences: sumOf(porches, p => p.translation.sentences), calls: sumOf(porches, p => p.translation.calls) };
   const used = plan && !isUnavailable(plan) && plan.limit > 0 ? plan.used / plan.limit : undefined;
+  // LiveKit's Build plan allowances this calendar month: hard caps, so each shows how close it is.
+  const month = liveKit && "totals" in liveKit ? liveKit : undefined, plus = month?.pending ? "+" : "";
+  const caps = month ? [
+    { label: "App minutes", used: month.totals.webrtc / 60, limit: buildPlan.webrtcMinutes, show: (n: number) => number(Math.round(n)) },
+    { label: "Translator minutes", used: month.totals.agent / 60, limit: buildPlan.agentMinutes, show: (n: number) => number(Math.round(n)) },
+    { label: "Phone minutes", used: month.totals.sip / 60, limit: buildPlan.sipMinutes, show: (n: number) => number(Math.round(n)) },
+    { label: "Speech recognition", used: month.totals.listened / 60 * listeningDollarsPerMinute, limit: buildPlan.inferenceDollars, show: money },
+    { label: "Data sent, GB", used: month.totals.bytesOut / 1e9, limit: buildPlan.downstreamGB, show: (n: number) => n < 10 ? n.toFixed(1) : number(Math.round(n)) },
+  ] : [];
 
   return (
     <>
@@ -62,7 +82,8 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
               <li><b>Voices</b> by Porch: announcements, texts read aloud, voicemail greetings and translation, counted by day.</li>
               <li><b>Translation</b>: minutes, sentences and voice the translator reports when it leaves a call.</li>
               <li><b>App calls</b>: answered time between Porch apps, from call history (the newest 100 calls, up to 90 days).</li>
-              <li>Voices and translation are counted from when this page was added. LiveKit and Anthropic bill separately.</li>
+              <li><b>LiveKit</b>: this calendar month against the free Build plan, whose allowances are hard caps: past one, LiveKit turns away new calls or translation until the 1st. Speech recognition is the translator&rsquo;s time with each person, at Gemini&rsquo;s rate. Read with a person&rsquo;s LiveKit sign-in, which lasts about 30 days.</li>
+              <li>Voices and translation are counted from when this page was added. Anthropic bills separately.</li>
             </ul>
           </Help>
         </div>
@@ -102,11 +123,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
           <h2 id="tile-voices">ElevenLabs</h2>
           {!plan ? <p className="muted">Not set up</p> : isUnavailable(plan) ? <p className="muted">{plan.error}</p> : <>
             <p className="big">{number(plan.used)} <span className="of">of {number(plan.limit)}</span></p>
-            {used !== undefined && (
-              <svg className={used >= planWarning ? "meter warn" : "meter"} viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label={`${Math.round(used * 100)}% of the plan used`}>
-                <rect className="track" width="100" height="8" rx="4" /><rect className="fill" width={Math.min(100, used * 100)} height="8" rx="4" />
-              </svg>
-            )}
+            {used !== undefined && meter(used, "the plan")}
             <p className="small muted">{plan.resetsAt ? `Characters · resets ${shortDay(plan.resetsAt)}` : "Characters this month"}</p>
           </>}
         </section>
@@ -127,8 +144,28 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
             <li><span>Phone</span><b>{phoneSeconds === undefined ? zero("—") : minutes(phoneSeconds)}</b></li>
           </ul>
         </section>
+        <section className="tile wide" aria-labelledby="tile-livekit">
+          <div className="widehead">
+            <h2 id="tile-livekit">LiveKit · this month</h2>
+            {month && <span className="small muted">Build plan · resets {utcMonthDay.format(new Date(month.resetsAt * 1000))}{month.pending ? ` · ${number(month.pending)} ${month.pending === 1 ? "session" : "sessions"} still to read` : ""}</span>}
+            <a className="small" href="https://cloud.livekit.io/" target="_blank" rel="noreferrer">Dashboard ↗</a>
+          </div>
+          {!liveKit ? <p className="muted">Add LIVEKIT_SESSION_TOKEN to read LiveKit.</p>
+            : "error" in liveKit ? <p className="muted">{liveKit.error}{liveKit.signIn && <> Run <code>lk cloud auth --user-auth</code> and update LIVEKIT_SESSION_TOKEN.</>}</p>
+            : (
+              <ul className="caps">
+                {caps.map(c => (
+                  <li key={c.label}>
+                    <span className="k">{c.label}</span>
+                    <span className="capnum"><b>{c.show(c.used)}{plus}</b> <span className="of">of {c.show(c.limit)}</span></span>
+                    {meter(c.used / c.limit, c.label.toLowerCase())}
+                  </li>
+                ))}
+              </ul>
+            )}
+        </section>
       </div>
-      <p className="elsewhere muted">Billed elsewhere: <a href="https://cloud.livekit.io/" target="_blank" rel="noreferrer">LiveKit ↗</a> · <a href="https://console.anthropic.com/" target="_blank" rel="noreferrer">Anthropic ↗</a></p>
+      <p className="elsewhere muted">Billed elsewhere: <a href="https://console.anthropic.com/" target="_blank" rel="noreferrer">Anthropic ↗</a></p>
 
       <h2>By Porch</h2>
       {twilioByPorch && isUnavailable(twilioByPorch) && <p className="muted">{twilioByPorch.error}</p>}
