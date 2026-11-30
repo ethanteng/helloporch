@@ -151,6 +151,7 @@ See [RELEASING.md](RELEASING.md) for setup and recovery.
 **Admin page.** `https://admin.helloporch.store`, from a computer, signed in with the admin password. Make a private setup link for a new family, see each invitation and every Porch, check the number limit and the calling server, and see everything done there.
 
 - The calling project serves it, with `PORCH_ADMIN_ENABLED=1` and `PORCH_ADMIN_PASSWORD_HASH` from `node scripts/admin-password.mjs`. Add `admin.helloporch.store` to that project's domains in Vercel. Every other host answers 404 for it, the website included.
+- Costs reads LiveKit's use this month with `LIVEKIT_SESSION_TOKEN`, a person's LiveKit sign-in (`lk cloud auth --user-auth`, then the `session_token` in `~/.livekit/cli-config.yaml`). It acts as that person, lasts about 30 days, and can't renew itself. Without it, that part of the page says so.
 - Sessions last 12 hours. Wrong passwords pause sign-in from that address, and from everywhere after many more. **Sign out everywhere** on the Activity page, or a new password hash, ends every session.
 - Setup links last 14 days and set up one iPad. Porch keeps only a hash of each, so a link is shown once.
 - To try it locally, run `npm run dev` with those two settings and storage, and open `http://admin.localhost:3000`.
