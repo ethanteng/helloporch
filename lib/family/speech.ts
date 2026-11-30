@@ -190,9 +190,9 @@ export async function speechClip({ store, media, now, house, synthesize }: ClipC
       latest.speechUsage = { day, characters: used + text.length };
     });
     const audio = await (synthesize ?? elevenLabs)(voiceID, speechCatalog[language].code, text, speechFormats[format]);
-    // For the admin Costs page. Losing a count never costs the bedside its clip.
+    // For the admin Costs page. Losing a count never costs the bedside its clip; that clip just goes uncounted.
     const use: VoiceUse = format === "phone" ? "voicemail" : folder?.startsWith("texts/") ? "texts" : "announcements";
-    try { await countVoice(store, house.id, use, text.length, now); } catch { /* counted next time */ }
+    try { await countVoice(store, house.id, use, text.length, now); } catch { /* left uncounted */ }
     requireValue(audio.length > 0 && audio.length <= speechLimits.audioBytes, "Natural voices aren't available right now.", 503);
     await media().put(pathname, audio, "audio/mpeg");
     // The voice may have been removed while this clip was made. Its folder is already gone by then, so this file

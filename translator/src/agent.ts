@@ -102,8 +102,10 @@ export default defineAgent({
         for await (const piece of pieces) {
           await arrived;
           const own = to === "bedside" ? ownVoices.get(speaker) : undefined;
+          // Once a piece, even when a caregiver's own voice gives way to the listed one.
+          usage.characters += piece.trim().length;
           const voice = readAhead(firstVoiceThatSpeaks(own ? [own, voices[to]] : [voices[to]],
-            (voiceID, signal) => { usage.characters += piece.trim().length; return elevenLabsVoice(piece.trim(), voiceID, language, elevenLabsKey, signal); },
+            (voiceID, signal) => elevenLabsVoice(piece.trim(), voiceID, language, elevenLabsKey, signal),
             // A voice that failed, as one removed during the call does, isn't tried again on this call; a slow one is.
             (_voiceID, error) => {
               if (!(error instanceof VoiceDidNotStart)) ownVoices.delete(speaker);

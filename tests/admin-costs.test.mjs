@@ -193,6 +193,9 @@ test("a Porch set up by hand gets its Twilio costs through its number's route", 
   // Without the list of numbers, the rest still works.
   const without = await porchCosts(session, store, { from: now - 30 * day, to: now }, now, { twilio: { ...twilio, numbers: async () => { throw new Error('down'); } } });
   assert.equal(without.porches.find(p => p.id === 'mom').phone, undefined);
+  // …and the page is told why Mom's calls aren't hers.
+  assert.equal(without.twilioByPorch.numbersUnlisted, true);
+  assert.equal(result.twilioByPorch.numbersUnlisted, undefined);
 });
 
 test("a number route that isn't JSON leaves that number unmatched", async () => {

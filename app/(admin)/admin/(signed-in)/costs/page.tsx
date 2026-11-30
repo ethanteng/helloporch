@@ -14,7 +14,7 @@ const planWarning = 0.8;
 const hidden = (text: string) => <span className="visually-hidden">{text} </span>;
 const zero = (text: string) => <span className="muted">{text}</span>;
 const number = (n: number) => n.toLocaleString("en-US");
-const minutes = (seconds: number) => seconds ? `${number(Math.round(seconds / 60))} min` : zero("0");
+const minutes = (seconds: number) => !seconds ? zero("0") : seconds < 30 ? "<1 min" : `${number(Math.round(seconds / 60))} min`;
 const money = (n: number) => n >= 0.005 ? n.toLocaleString("en-US", { style: "currency", currency: "USD" }) : n > 0 ? "<$0.01" : "$0.00";
 const count = (n: number) => n ? number(n) : zero("0");
 /** How long a call was answered, such as "2 h 48 min". */
@@ -133,6 +133,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
       <h2>By Porch</h2>
       {twilioByPorch && isUnavailable(twilioByPorch) && <p className="muted">{twilioByPorch.error}</p>}
       {byPorch?.partial && <p className="muted">Twilio has more calls or texts than Porch reads at once, so Twilio by Porch is a minimum.</p>}
+      {byPorch?.numbersUnlisted && <p className="muted">Couldn&rsquo;t list Twilio&rsquo;s numbers, so a Porch set up by hand may show under Not on a Porch number.</p>}
       {listed.length ? (
         <div className="porch-list costs">
           <div className="porch-rows">

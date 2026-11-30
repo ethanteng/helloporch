@@ -23,9 +23,10 @@ export type LongCall = { at: number; seconds: number; kind: "voice" | "video" | 
 export type PorchCost = { id: string; app: { voice: number; video: number }; phone?: { seconds: number; price: number }; texts?: { count: number; price: number };
   translation: { seconds: number; sentences: number; characters: number; calls: number }; voices: Record<VoiceUse, number>; longest: LongCall[] };
 /** `byPorch`: Twilio's calls and texts were read, so Porches with a number have theirs. `unmatched`: those on no Porch's
- * number, such as calls before a number was recorded. `partial`: Twilio had more than Porch reads at once. */
+ * number, such as calls before a number was recorded. `partial`: Twilio had more than Porch reads at once.
+ * `numbersUnlisted`: Twilio's list of numbers couldn't be read, so a Porch set up by hand may be in `unmatched`. */
 export type CostsReport = { twilio?: TwilioTotals | Unavailable; plan?: VoicePlan | Unavailable; porches: PorchCost[];
-  twilioByPorch?: { unmatched: { seconds: number; price: number }; partial: boolean } | Unavailable };
+  twilioByPorch?: { unmatched: { seconds: number; price: number }; partial: boolean; numbersUnlisted?: true } | Unavailable };
 
 /** A Twilio call leg. `parent`: the leg that made this one, such as the call to LiveKit for a call to a Porch number. */
 export type TwilioCall = { sid: string; parent?: string; from: string; to: string; at: number; seconds: number; price: number };
@@ -164,7 +165,7 @@ export async function porchCosts(session: AdminSession, store: FamilyStore, rang
       const mine = byPorch.get(owner.get(text.to) ?? owner.get(text.from) ?? "")?.texts;
       if (mine) { mine.count++; mine.price += text.price; } else unmatched.price += text.price;
     }
-    twilioByPorch = { unmatched, partial: !calls.complete || !texts.complete };
+    twilioByPorch = { unmatched, partial: !calls.complete || !texts.complete, ...(isUnavailable(numbers) ? { numbersUnlisted: true as const } : {}) };
   }
   return { ...(totals ? { twilio: totals } : {}), ...(plan ? { plan } : {}), porches, ...(twilioByPorch ? { twilioByPorch } : {}) };
 }
