@@ -24,30 +24,42 @@ export type CallLogEntry = { id: string; direction: "incoming" | "outgoing"; via
  * answered; an unanswered one starts as it's dialed. */
 export type PhoneCallRecord = { createdAt: number; status: string; startedAt?: number; endedAt?: number };
 /** The records of Porch's calls from the caller ID `from` to `to`, dialed between `start` and `end` (seconds), and maybe
- * others around then. */
-export type PhoneCallRecords = (from: string, to: string, start: number, end: number) => Promise<PhoneCallRecord[]>;
+ * others around then. `complete`: these are all of them, so a call that isn't among them has no record. */
+export type PhoneCallRecords = (from: string, to: string, start: number, end: number) => Promise<{ records: PhoneCallRecord[]; complete: boolean }>;
 
 // https://www.twilio.com/docs/voice/api/call-resource#read-multiple-call-resources
 export function twilioPhoneCalls(accountSID: string, authToken: string, fetcher: typeof fetch = fetch): PhoneCallRecords {
   const authorization = `Basic ${Buffer.from(`${accountSID}:${authToken}`).toString("base64")}`;
   const day = (at: number) => new Date(at * 1000).toISOString().slice(0, 10);
   const time = (value: unknown) => typeof value === "string" && value ? Math.floor(Date.parse(value) / 1000) : NaN;
+  const list = `/2010-04-01/Accounts/${accountSID}/Calls.json`;
   return async (from, to, start, end) => {
     // Twilio filters by the UTC day a call started, so a day either side takes in every call in the range.
-    const query = new URLSearchParams({ From: from, To: to, "StartTime>": day(start - 86400), "StartTime<": day(end + 86400), PageSize: "1000" });
-    const response = await fetcher(`https://api.twilio.com/2010-04-01/Accounts/${accountSID}/Calls.json?${query}`,
-      { headers: { authorization }, redirect: "error", signal: AbortSignal.timeout(4_000) });
-    // Twilio's error text can include the number, so only the status is kept.
-    if (!response.ok) throw new Error(`Twilio call lookup failed (${response.status}).`);
-    const { calls } = await response.json() as { calls?: unknown };
-    return (Array.isArray(calls) ? calls as Record<string, unknown>[] : []).flatMap(call => {
-      const createdAt = time(call.date_created), startedAt = time(call.start_time), endedAt = time(call.end_time);
-      // Only Porch's own calls out through its SIP trunk; the number ringing another household's Porch isn't one.
-      if (call.direction !== "trunking-terminating" || typeof call.status !== "string" || !Number.isFinite(createdAt)) return [];
-      return [{ createdAt, status: call.status, ...(Number.isFinite(startedAt) ? { startedAt } : {}), ...(Number.isFinite(endedAt) ? { endedAt } : {}) }];
-    });
+    let page: string | undefined = `${list}?${new URLSearchParams({ From: from, To: to, "StartTime>": day(start - 86400), "StartTime<": day(end + 86400), PageSize: "1000" })}`;
+    const records: PhoneCallRecord[] = [];
+    let more = false;
+    // Newest first, a page at a time. A few pages is far more calls to one phone than a bedside makes in that time.
+    for (let pages = 0; page !== undefined && pages < phoneCallPages; pages++) {
+      const response = await fetcher(`https://api.twilio.com${page}`, { headers: { authorization }, redirect: "error", signal: AbortSignal.timeout(4_000) });
+      // Twilio's error text can include the number, so only the status is kept.
+      if (!response.ok) throw new Error(`Twilio call lookup failed (${response.status}).`);
+      const { calls, next_page_uri: next } = await response.json() as { calls?: unknown; next_page_uri?: unknown };
+      for (const call of Array.isArray(calls) ? calls as Record<string, unknown>[] : []) {
+        const createdAt = time(call.date_created), startedAt = time(call.start_time), endedAt = time(call.end_time);
+        // Only Porch's own calls out through its SIP trunk; the number ringing another household's Porch isn't one.
+        if (call.direction !== "trunking-terminating" || typeof call.status !== "string" || !Number.isFinite(createdAt)) continue;
+        records.push({ createdAt, status: call.status, ...(Number.isFinite(startedAt) ? { startedAt } : {}), ...(Number.isFinite(endedAt) ? { endedAt } : {}) });
+      }
+      // Only ever the same list's next page.
+      const nextPage = typeof next === "string" && next !== "" ? next : undefined;
+      more = nextPage !== undefined;
+      page = nextPage?.startsWith(`${list}?`) ? nextPage : undefined;
+    }
+    return { records, complete: !more };
   };
 }
+
+const phoneCallPages = 4;
 
 /** Twilio's records of Porch's calls to phones, or nothing without its credentials. */
 export function phoneCallRecords(): PhoneCallRecords | undefined {
@@ -76,8 +88,8 @@ async function settlePhoneCalls(entries: CallLogEntry[], records: PhoneCallRecor
   const settled = new Map<string, CallLogEntry>();
   await Promise.all(routes.map(async key => {
     const calls = phoneCalls.filter(e => route(e) === key), waiting = open.filter(e => route(e) === key), times = waiting.map(e => e.startedAt);
-    let found: PhoneCallRecord[];
-    try { found = await records(from(waiting[0])!, waiting[0].number!, Math.min(...times), Math.max(...times)); }
+    let found: PhoneCallRecord[], complete: boolean;
+    try { ({ records: found, complete } = await records(from(waiting[0])!, waiting[0].number!, Math.min(...times), Math.max(...times))); }
     catch { return; }
     const near = (record: PhoneCallRecord, entry: CallLogEntry) => Math.abs(record.createdAt - entry.startedAt);
     // One record belongs to one call: the one it was dialed closest to. An equal gap goes to the earlier call, which
@@ -92,7 +104,8 @@ async function settlePhoneCalls(entries: CallLogEntry[], records: PhoneCallRecor
     for (const entry of waiting) {
       const record = found.filter(r => r.createdAt >= entry.startedAt - dialWindow.before && r.createdAt <= entry.startedAt + dialWindow.after && owns(r, entry))
         .sort((a, b) => near(a, entry) - near(b, entry) || a.createdAt - b.createdAt)[0];
-      const result = record ? settledCall(entry, record) : entry.startedAt + recordedWithin < now ? { ...entry, unrecorded: true as const } : undefined;
+      // Without every record in the range, one missing from it may only be on a page not read.
+      const result = record ? settledCall(entry, record) : complete && entry.startedAt + recordedWithin < now ? { ...entry, unrecorded: true as const } : undefined;
       if (result) settled.set(entry.id, result);
     }
   }));

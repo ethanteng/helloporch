@@ -260,7 +260,7 @@ test("the bedside's calls to a phone say how they went once the phone company ha
     assert.equal(from, '+14155550100');
     lookups.push(to);
     if (failing) throw Error('Twilio is down');
-    return (records.get(to) ?? []).filter(r => r.createdAt >= start - 86400 && r.createdAt <= end + 86400);
+    return { records: (records.get(to) ?? []).filter(r => r.createdAt >= start - 86400 && r.createdAt <= end + 86400), complete: true };
   };
   const f = fixture({ phoneCallRecords: () => lookup }), { bedside } = await f.setup();
   const dial = phoneDialer(f, bedside.state.householdID);
@@ -318,7 +318,7 @@ test("a call to a phone is matched with its own household's record dialed closes
   process.env.PORCH_PHONE_NUMBERS = '+14155550123';
   // Twilio's records by caller ID: Mom's Porch number, and another household's.
   const records = { '+14155550100': [], '+14155550900': [] };
-  const f = fixture({ phoneCallRecords: () => async from => records[from] ?? [] }), { bedside } = await f.setup();
+  const f = fixture({ phoneCallRecords: () => async from => ({ records: records[from] ?? [], complete: true }) }), { bedside } = await f.setup();
   const dial = phoneDialer(f, bedside.state.householdID);
   // Mom calls David twice in a row, and Twilio has no record of the first. Another household called him a minute
   // before, and again at the very moment Mom called the second time.
@@ -336,7 +336,7 @@ test("a call to a phone is matched with its own household's record dialed closes
 test("a record exactly between two calls is saved on only the earlier one", async () => {
   process.env.PORCH_PHONE_NUMBERS = '+14155550123';
   const records = [];
-  const f = fixture({ phoneCallRecords: () => async () => records }), { bedside } = await f.setup();
+  const f = fixture({ phoneCallRecords: () => async () => ({ records, complete: true }) }), { bedside } = await f.setup();
   const dial = phoneDialer(f, bedside.state.householdID);
   // Twilio notes a call a second after Porch dials it. Two seconds apart, that first record is just as close to the next call.
   const first = await dial('+14155550123', 'David');
@@ -359,7 +359,7 @@ test("a record exactly between two calls is saved on only the earlier one", asyn
 test('a call to a phone saved without its caller ID goes by the Porch number the household has', async () => {
   process.env.PORCH_PHONE_NUMBERS = '+14155550123';
   const asked = [];
-  const f = fixture({ phoneCallRecords: () => async (from, to) => { asked.push(from); return [{ createdAt: dialed + 1, status: 'completed', startedAt: dialed + 9, endedAt: dialed + 99 }]; } });
+  const f = fixture({ phoneCallRecords: () => async (from, to) => { asked.push(from); return { records: [{ createdAt: dialed + 1, status: 'completed', startedAt: dialed + 9, endedAt: dialed + 99 }], complete: true }; } });
   const { bedside } = await f.setup();
   // Dialed with the trunk's own caller ID, as before calls kept theirs or a household had its own number.
   const dialed = await phoneDialer(f, bedside.state.householdID, null)('+14155550123', 'David');
@@ -385,16 +385,44 @@ test("Twilio's records of Porch's calls to a phone", async () => {
   };
   const sid = `AC${'0'.repeat(32)}`, at = Date.parse('2026-11-29T23:50:26Z') / 1000;
   const found = await twilioPhoneCalls(sid, 'token-not-real', fetcher)('+14155550100', '+14155550123', at, at + 600);
-  assert.deepEqual(found, [
+  assert.deepEqual(found, { records: [
     { createdAt: at + 1, status: 'completed', startedAt: at + 33, endedAt: at + 167 },
     { createdAt: Date.parse('2026-11-29T23:55:00Z') / 1000, status: 'ringing' },
-  ]);
+  ], complete: true });
   const [{ url, options }] = requests;
   assert.equal(url.origin + url.pathname, `https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`);
   assert.deepEqual(Object.fromEntries(url.searchParams), { From: '+14155550100', To: '+14155550123', 'StartTime>': '2026-11-28', 'StartTime<': '2026-12-01', PageSize: '1000' });
   assert.equal(options.headers.authorization, `Basic ${Buffer.from(`${sid}:token-not-real`).toString('base64')}`);
   await assert.rejects(twilioPhoneCalls(sid, 'token-not-real', async () => new Response('{"message":"+14155550123 not found"}', { status: 404 }))('+14155550100', '+14155550123', at, at),
     error => error.message === 'Twilio call lookup failed (404).');
+});
+
+test("Twilio's records come a page at a time, and a call not on the pages read isn't taken as unrecorded", async () => {
+  const sid = `AC${'0'.repeat(32)}`, list = `/2010-04-01/Accounts/${sid}/Calls.json`, at = Date.parse('2026-11-29T23:50:26Z') / 1000;
+  const call = n => ({ direction: 'trunking-terminating', status: 'completed', date_created: new Date((at + n) * 1000).toUTCString(),
+    start_time: new Date((at + n + 5) * 1000).toUTCString(), end_time: new Date((at + n + 65) * 1000).toUTCString() });
+  const read = async next => {
+    const fetched = [];
+    const found = await twilioPhoneCalls(sid, 'token-not-real', async url => {
+      fetched.push(new URL(url).searchParams.get('Page') ?? '0');
+      const page = Number(new URL(url).searchParams.get('Page') ?? 0);
+      return Response.json({ calls: [call(page)], next_page_uri: next(page) });
+    })('+14155550100', '+14155550123', at, at);
+    return { fetched, created: found.records.map(r => r.createdAt - at), complete: found.complete };
+  };
+  assert.deepEqual(await read(page => page < 1 ? `${list}?Page=${page + 1}&PageToken=PA${page}` : null), { fetched: ['0', '1'], created: [0, 1], complete: true });
+  assert.deepEqual(await read(page => `${list}?Page=${page + 1}&PageToken=PA${page}`), { fetched: ['0', '1', '2', '3'], created: [0, 1, 2, 3], complete: false }, 'a few pages at most');
+  assert.deepEqual(await read(() => '/2010-04-01/Accounts/ACother/Calls.json?Page=1'), { fetched: ['0'], created: [0], complete: false }, "never another list's page");
+
+  // With only some of the records, an old call missing from them stays open rather than unrecorded.
+  process.env.PORCH_PHONE_NUMBERS = '+14155550123';
+  let complete = false;
+  const f = fixture({ phoneCallRecords: () => async () => ({ records: [], complete }) }), { bedside } = await f.setup();
+  await phoneDialer(f, bedside.state.householdID)('+14155550123', 'David');
+  f.advance(3600);
+  assert.equal((await f.history(bedside.credential))[0].unrecorded, undefined);
+  complete = true;
+  assert.equal((await f.history(bedside.credential))[0].unrecorded, true);
 });
 
 test('history keeps the newest calls for 90 days', async () => {
