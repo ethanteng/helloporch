@@ -84,6 +84,9 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
      * start, and it doesn't hear anything said before it's there. LiveKit Cloud can take 10 to 20 seconds to start it
      * after a quiet spell. */
     val starting get() = isOn && !translatorOn
+    /** A language change is a message to the translator, so it waits until the translator is in the call. One sent
+     * earlier is kept by the server and shown here, and the translator never hears it. */
+    val canChangeLanguage get() = translatorOn && !sending
     /** Whether a line was said by this phone's person, for the transcript's "You". */
     fun isMine(line: CallTranslationLine) = line.speaker == myID
 
@@ -143,6 +146,9 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
     fun closeSheet() { sheetOpen = false }
 
     fun choose(option: BedsideLanguage) {
+        // Translation is already on, but the translator isn't in the call yet: the server would remember this language
+        // and the dispatch already under way would keep the old one.
+        if (isOn && !canChangeLanguage) return
         val previous = chosen
         chosen = option
         // A change the server didn't take leaves the language as it was.

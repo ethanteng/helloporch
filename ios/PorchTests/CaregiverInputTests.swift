@@ -2669,6 +2669,8 @@ final class CallScreenLayoutTests: XCTestCase {
         XCTAssertFalse(card.isHidden)
         XCTAssertEqual(card.accessibilityLabel, "Starting translation…")
         XCTAssertEqual(translation.button?.configuration?.title, "Translating")
+        // The translator isn't in the call yet, so a language change wouldn't reach it.
+        XCTAssertFalse(translation.canChangeLanguage)
         // Talk as you usually do… comes only once it's listening.
         XCTAssertFalse(descendants(translation.panel).contains { ($0 as? UILabel)?.text?.hasPrefix("Talk as you usually do") == true && !$0.isHidden })
         // Under the translator's voice the other voices are much quieter than beside it.

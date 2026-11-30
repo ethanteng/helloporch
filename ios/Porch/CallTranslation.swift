@@ -27,6 +27,9 @@ import PorchCore
     private var myID: String { credential.credential.split(separator: ".").first.map(String.init) ?? "" }
     /// The translator is in the call, as it last said or as the room shows. It starts listening as soon as it joins.
     private var translatorOn = false { didSet { if translatorOn != oldValue { setVoiceLevels() } } }
+    /// A language change is a message to the translator. It can be sent once the translator is in the call; one sent
+    /// earlier is kept by the server and shown here, and the translator never hears it.
+    var canChangeLanguage: Bool { translatorOn && !sending }
     /// The translator is saying something to this side.
     private var translatorSpeaking = false { didSet { if translatorSpeaking != oldValue { setVoiceLevels() } } }
     /// Family: the bedside's identity on the call, the call's other end.
@@ -259,6 +262,9 @@ import PorchCore
     func stop() { send(on: false, language: chosen) }
 
     func choose(_ option: BedsideLanguage) {
+        // Translation is already on, but the translator isn't in the call yet: the server would remember this language
+        // and the dispatch already under way would keep the old one.
+        guard canChangeLanguage || !isOn else { return }
         let previous = chosen
         chosen = option
         // A change the server didn't take leaves the language as it was.
@@ -535,7 +541,7 @@ private final class CallTranslationSheet: UIViewController {
                 var attributes = attributes; attributes.font = PorchStyle.systemFont(16); return attributes
             }
             chip.configuration = configuration
-            chip.isEnabled = !translation.sending
+            chip.isEnabled = translation.canChangeLanguage
             chip.accessibilityTraits = chosen ? [.button, .selected] : .button
         }
         chips.setNeedsLayout(); chips.invalidateIntrinsicContentSize()

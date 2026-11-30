@@ -163,7 +163,7 @@ private fun TranslationSheet(translation: CallTranslation) {
             val current = translation.language
             FlowRow(Modifier.fillMaxWidth().testTag("call.translation.languages"), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BedsideLanguage.entries.forEach { option -> LanguageChip(option, option == current, !translation.sending) { translation.choose(option) } }
+                BedsideLanguage.entries.forEach { option -> LanguageChip(option, option == current, translation.canChangeLanguage) { translation.choose(option) } }
             }
             Section("Conversation")
             if (translation.lines.isEmpty()) Text("Nothing said yet.", color = CallColors.secondary, fontSize = 15.sp)
