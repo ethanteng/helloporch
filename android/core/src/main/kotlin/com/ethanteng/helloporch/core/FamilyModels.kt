@@ -443,7 +443,8 @@ data class FamilyAdminState(
  * "phone": someone calling the household's Porch number, or the bedside calling a regular phone, including phone
  * fallback. `name` and `number` are as Porch showed them then; a phone caller is named by caller ID, which can be faked.
  * `outcome` is "answered", "missed", "declined", "unavailable" (Porch couldn't reach their app), "dialed" (the bedside
- * called a regular phone; the server can't tell whether it was answered), "ringing" or "ongoing".
+ * called a regular phone, and the phone company hasn't said how it went), "ringing" or "ongoing". The server settles a call
+ * to a phone as "answered" or "missed" once the phone company has it.
  */
 @Serializable
 data class CallHistoryEntry(
@@ -475,7 +476,7 @@ data class CallHistoryEntry(
             if (dropIn == true) return "${media.replaceFirstChar { it.uppercase() }} drop-in"
             return "${if (isIncoming) "Incoming" else "Outgoing"} $media call"
         }
-    /** How it went, or null for a phone the bedside dialed: "Talked 12 min", "Missed", "No answer". */
+    /** How it went, or null for a call to a phone that isn't settled yet: "Talked 12 min", "Missed", "No answer". */
     val outcomeText: String?
         get() = when (outcome) {
             "answered" -> {

@@ -444,7 +444,8 @@ public struct FamilyAdminState: Codable, Equatable {
 /// "phone": someone calling the household's Porch number, or the bedside calling a regular phone, including phone
 /// fallback. `name` and `number` are as Porch showed them then; a phone caller is named by caller ID, which can be faked.
 /// `outcome` is "answered", "missed", "declined", "unavailable" (Porch couldn't reach their app), "dialed" (the bedside
-/// called a regular phone; the server can't tell whether it was answered), "ringing" or "ongoing".
+/// called a regular phone, and the phone company hasn't said how it went), "ringing" or "ongoing". The server settles a call
+/// to a phone as "answered" or "missed" once the phone company has it.
 public struct CallHistoryEntry: Codable, Equatable, Identifiable {
     public let id: String
     public let direction: String
@@ -473,7 +474,7 @@ public struct CallHistoryEntry: Codable, Equatable, Identifiable {
         if dropIn == true { return "\(media.prefix(1).uppercased())\(media.dropFirst()) drop-in" }
         return "\(isIncoming ? "Incoming" : "Outgoing") \(media) call"
     }
-    /// How it went, or nil for a phone the bedside dialed: "Talked 12 min", "Missed", "No answer".
+    /// How it went, or nil for a call to a phone that isn't settled yet: "Talked 12 min", "Missed", "No answer".
     public var outcomeText: String? {
         switch outcome {
         case "answered":
