@@ -161,6 +161,26 @@ test('a month longer than a load lists is counted in the end, and two loads at o
   } finally { Object.assign(listLimits, limits); }
 });
 
+test("one session LiveKit can't find doesn't hide the rest of the month", async () => {
+  const store = new MemoryStore(), session = await admin(store);
+  const many = [closed('RM_kept', 0), closed('RM_missing', 1), closed('RM_later', 2)];
+  details.RM_kept = { connectionSeconds: '60', bandwidthOut: '0', participants: [] };
+  details.RM_later = { connectionSeconds: '60', bandwidthOut: '0', participants: [] };
+  const lk = fakeLiveKit(many, { pageSize: 100, status: { '/v0/projects/p_porch/sessions/RM_missing': 404 } });
+  const month = await liveKitMonth(session, store, now, settings, lk.fetcher);
+  assert.equal(month.error, undefined);
+  assert.equal(month.totals.webrtc, 120);
+  assert.equal(month.pending, 1);
+  // The miss stays unread, so the month is still a minimum, and the two that were read aren't read again.
+  const again = await liveKitMonth(session, store, now, settings, lk.fetcher);
+  assert.equal(again.totals.webrtc, 120);
+  assert.equal(JSON.parse(await store.get(monthKey(month.from))).sessions, 2);
+  // A dead sign-in on one session still stops the load.
+  const fresh = new MemoryStore();
+  const expired = await liveKitMonth(await admin(fresh), fresh, now, settings, fakeLiveKit([closed('RM_kept', 0)], { status: { '/v0/projects/p_porch/sessions/RM_kept': 401 } }).fetcher);
+  assert.deepEqual(expired, { error: 'The LiveKit sign-in has expired.', signIn: true });
+});
+
 test('a sign-in that has expired, or can’t read the project, says so; none set up reads nothing', async () => {
   const store = new MemoryStore(), session = await admin(store);
   const expired = await liveKitMonth(session, store, now, settings, fakeLiveKit([], { status: { '/v0/projects': 401 } }).fetcher);

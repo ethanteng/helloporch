@@ -125,7 +125,13 @@ export async function liveKitMonth(session: AdminSession, store: FamilyStore, no
         read++;
         let body: Record<string, unknown>;
         try { body = await get(`/projects/${project.id}/sessions/${encodeURIComponent(s.sessionId)}`); }
-        catch (error) { if (error instanceof LiveKitError && error.status === 429) { busy = true; continue; } throw error; }
+        catch (error) {
+          // 401: the sign-in is dead. 429: the project is out of requests. Either stops the load. Anything else is this
+          // session only — a miss or a slow one must not hide the totals already kept, or stop the month on that one.
+          if (error instanceof LiveKitError && error.status === 401) throw error;
+          if (error instanceof LiveKitError && error.status === 429) { busy = true; continue; }
+          continue;
+        }
         const detail = body.detail as Record<string, unknown> | undefined;
         if (!detail) continue;
         const totals = sessionTotals(detail);
