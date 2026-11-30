@@ -154,7 +154,8 @@ export async function handlePhoneCall(request: Request, action: Action, dependen
     if (config.householdID) {
       try {
         await recordCallAfter(dependencies.store ?? familyStore(), config.householdID, { id: ticket.id, direction: "outgoing", via: "phone",
-          name: ticket.name, number: ticket.phoneNumber, mode: "voice", startedAt: now, outcome: "dialed" }, now, dependencies.afterResponse);
+          name: ticket.name, number: ticket.phoneNumber, mode: "voice", startedAt: now, outcome: "dialed",
+          ...(config.fromNumber ? { callerID: config.fromNumber } : {}) }, now, dependencies.afterResponse);
       } catch { /* storage isn't configured: history never fails a call */ }
     }
     return callJSON({ started: true });

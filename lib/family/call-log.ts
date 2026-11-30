@@ -12,26 +12,29 @@ import type { FamilyStore } from "./store.ts";
  * `reached`, on the bedside's unanswered Porch calls: whether the family phone showed the call. Its app reports that
  * once iOS has put the call on screen, so false means it never got there, not that it rang unheard. On a call to a
  * phone, false means the phone company couldn't put it through.
+ * `callerID`, on the bedside's calls to a phone: the household's Porch number it went out from. It tells the phone
+ * company's record of the call from another household's call to the same phone at the same time.
  * `unrecorded`, on a call to a phone still `dialed`: the phone company had no record of it, so Porch stopped asking. */
 export type CallLogEntry = { id: string; direction: "incoming" | "outgoing"; via: "porch" | "phone"; name: string; memberID?: string; number?: string;
   mode: "voice" | "video"; dropIn?: boolean; startedAt: number; answeredAt?: number; endedAt?: number;
-  outcome: "answered" | "missed" | "declined" | "unavailable" | "dialed" | "ringing" | "ongoing"; reached?: boolean; unrecorded?: true };
+  outcome: "answered" | "missed" | "declined" | "unavailable" | "dialed" | "ringing" | "ongoing"; reached?: boolean; callerID?: string; unrecorded?: true };
 
 /** The phone company's record of one call Porch placed to a phone, as Twilio keeps it: when it was dialed (`createdAt`),
  * how it went (`status`), and when the line started and ended. For a `completed` call, it started when the phone
  * answered; an unanswered one starts as it's dialed. */
 export type PhoneCallRecord = { createdAt: number; status: string; startedAt?: number; endedAt?: number };
-/** The records of Porch's calls to `number` dialed from `from` to `to` (seconds), and maybe others around then. */
-export type PhoneCallRecords = (number: string, from: number, to: number) => Promise<PhoneCallRecord[]>;
+/** The records of Porch's calls from the caller ID `from` to `to`, dialed between `start` and `end` (seconds), and maybe
+ * others around then. */
+export type PhoneCallRecords = (from: string, to: string, start: number, end: number) => Promise<PhoneCallRecord[]>;
 
 // https://www.twilio.com/docs/voice/api/call-resource#read-multiple-call-resources
 export function twilioPhoneCalls(accountSID: string, authToken: string, fetcher: typeof fetch = fetch): PhoneCallRecords {
   const authorization = `Basic ${Buffer.from(`${accountSID}:${authToken}`).toString("base64")}`;
   const day = (at: number) => new Date(at * 1000).toISOString().slice(0, 10);
   const time = (value: unknown) => typeof value === "string" && value ? Math.floor(Date.parse(value) / 1000) : NaN;
-  return async (number, from, to) => {
+  return async (from, to, start, end) => {
     // Twilio filters by the UTC day a call started, so a day either side takes in every call in the range.
-    const query = new URLSearchParams({ To: number, "StartTime>": day(from - 86400), "StartTime<": day(to + 86400), PageSize: "1000" });
+    const query = new URLSearchParams({ From: from, To: to, "StartTime>": day(start - 86400), "StartTime<": day(end + 86400), PageSize: "1000" });
     const response = await fetcher(`https://api.twilio.com/2010-04-01/Accounts/${accountSID}/Calls.json?${query}`,
       { headers: { authorization }, redirect: "error", signal: AbortSignal.timeout(4_000) });
     // Twilio's error text can include the number, so only the status is kept.
@@ -55,25 +58,30 @@ export function phoneCallRecords(): PhoneCallRecords | undefined {
 // Twilio notes a call within a few seconds of Porch dialing it. A call it still has no record of ten minutes on never
 // reached it, so Porch stops asking about that one.
 const dialWindow = { before: 10, after: 60 }, recordedWithin = 600;
-// Numbers looked up in one read, newest calls first, so a long backlog never holds up the list for long.
+// Lookups in one read, one for each caller ID and number, newest calls first, so a long backlog never holds up the list for long.
 const lookupsPerRead = 6;
 
 /** How the bedside's calls to a phone in `entries` went, by ID, for those the phone company has settled since they were
  * saved: answered, with when the phone picked up and hung up, or not. Calls still going on aren't in it. A failed
- * lookup leaves its calls as they were, to try again next time; history never fails over it. */
-async function settlePhoneCalls(entries: CallLogEntry[], records: PhoneCallRecords, now: number): Promise<Map<string, CallLogEntry>> {
-  const phoneCalls = entries.filter(e => e.direction === "outgoing" && e.via === "phone" && e.number !== undefined);
+ * lookup leaves its calls as they were, to try again next time; history never fails over it.
+ * Only records from the call's caller ID count, so another household's call to the same phone is never taken for it.
+ * Calls saved before caller IDs were kept go by the household's Porch number now, `porchNumber`; one that went out
+ * from another number then finds no record. Without either, it went out with the trunk's own caller ID, which other
+ * households' calls share, so it's left as it is. */
+async function settlePhoneCalls(entries: CallLogEntry[], records: PhoneCallRecords, now: number, porchNumber?: string): Promise<Map<string, CallLogEntry>> {
+  const from = (e: CallLogEntry) => e.callerID ?? porchNumber, route = (e: CallLogEntry) => `${from(e)} ${e.number}`;
+  const phoneCalls = entries.filter(e => e.direction === "outgoing" && e.via === "phone" && e.number !== undefined && from(e) !== undefined);
   const open = phoneCalls.filter(e => e.outcome === "dialed" && !e.unrecorded);
-  const numbers = [...new Set([...open].sort((a, b) => b.startedAt - a.startedAt).map(e => e.number!))].slice(0, lookupsPerRead);
+  const routes = [...new Set([...open].sort((a, b) => b.startedAt - a.startedAt).map(route))].slice(0, lookupsPerRead);
   const settled = new Map<string, CallLogEntry>();
-  await Promise.all(numbers.map(async number => {
-    const calls = phoneCalls.filter(e => e.number === number), waiting = open.filter(e => e.number === number);
+  await Promise.all(routes.map(async key => {
+    const calls = phoneCalls.filter(e => route(e) === key), waiting = open.filter(e => route(e) === key), times = waiting.map(e => e.startedAt);
     let found: PhoneCallRecord[];
-    try { found = await records(number, Math.min(...waiting.map(e => e.startedAt)), Math.max(...waiting.map(e => e.startedAt))); }
+    try { found = await records(from(waiting[0])!, waiting[0].number!, Math.min(...times), Math.max(...times)); }
     catch { return; }
     const near = (record: PhoneCallRecord, entry: CallLogEntry) => Math.abs(record.createdAt - entry.startedAt);
     for (const entry of waiting) {
-      // The record dialed closest to when Porch did, unless it's closer to another call to the same number.
+      // The record dialed closest to when Porch did, unless it's closer to another of these calls.
       const record = found.filter(r => r.createdAt >= entry.startedAt - dialWindow.before && r.createdAt <= entry.startedAt + dialWindow.after &&
         calls.every(other => near(r, entry) <= near(r, other))).sort((a, b) => near(a, entry) - near(b, entry))[0];
       const result = record ? settledCall(entry, record) : entry.startedAt + recordedWithin < now ? { ...entry, unrecorded: true as const } : undefined;
@@ -162,7 +170,7 @@ export async function callHistory(store: FamilyStore, house: Household, now: num
   const key = logKey(house.id), raw = await store.get(key);
   const saved: CallLogEntry[] = raw ? (JSON.parse(raw) as CallLog).entries : [];
   const kept = saved.filter(e => e.startedAt + callLogLimits.keepSeconds > now);
-  const settled = records ? await settlePhoneCalls(kept, records, now) : new Map<string, CallLogEntry>();
+  const settled = records ? await settlePhoneCalls(kept, records, now, house.porchNumber?.number) : new Map<string, CallLogEntry>();
   const entries = kept.map(e => settled.get(e.id) ?? e);
   if (raw !== null && (kept.length < saved.length || settled.size > 0)) {
     const newest = Math.max(now - callLogLimits.keepSeconds, ...entries.map(e => e.startedAt));
