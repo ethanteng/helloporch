@@ -8,7 +8,7 @@ import PorchCore
 /// with it off. While it's on, a card above the buttons says which language the bedside hears and shows the latest
 /// exchange. Tapping the card opens a sheet to change the language for this call, read back the conversation (so they
 /// can tell when something was misheard) or stop. The bedside shows "Translation on" and, large, what the translator
-/// says to it. Each side hears only its own translation track, with the other voices lowered under it.
+/// says to it. Each side hears only its own translation track, with the other voices lowered (see `voiceLevel`).
 ///
 /// The call screen forwards its room's events here: data, subscribed tracks and people coming and going.
 /// Which translation track each side hears isn't up to the screen: see `CallTranslationTracks`.
@@ -25,8 +25,18 @@ import PorchCore
     private let room: () -> Room?
     private let call: () -> FamilyCallRecord?
     private var myID: String { credential.credential.split(separator: ".").first.map(String.init) ?? "" }
-    /// The translator is in the call, as it last said or as the room shows.
-    private var translatorOn = false
+    /// The translator is in the call, as it last said or as the room shows. It starts listening as soon as it joins.
+    private var translatorOn = false { didSet { if translatorOn != oldValue { setVoiceLevels() } } }
+    /// A language change is a message to the translator. It can be sent once the translator is in the call; one sent
+    /// earlier is kept by the server and shown here, and the translator never hears it.
+    var canChangeLanguage: Bool { translatorOn && !sending }
+    /// The translator is saying something to this side.
+    private var translatorSpeaking = false { didSet { if translatorSpeaking != oldValue { setVoiceLevels() } } }
+    /// Family: the bedside's identity on the call, the call's other end.
+    private var bedsideID: String? {
+        guard !isBedside, let call = call() else { return nil }
+        return call.from == myID ? call.to : call.from
+    }
 
     // Family
     private let header = CallTranslationHeader()
@@ -112,7 +122,9 @@ import PorchCore
             // The words got longer or shorter, so the call's buttons may wrap differently.
             if wasHidden == button.isHidden { CallButtonRows.relayout(containing: button) }
         }
-        let starting = sending && requested == true
+        // On, but the translator isn't in the call yet: it can take a while to start, and it doesn't hear anything
+        // said before it's there. LiveKit Cloud can take 10 to 20 seconds to start it after a quiet spell.
+        let starting = on && !translatorOn
         header.isHidden = !on
         header.isEnabled = !sending
         header.change.forEach { $0.isHidden = starting }
@@ -181,14 +193,18 @@ import PorchCore
             if isBedside { if let said = line.said { showCaption(said) } }
             else { lines.append(line); if lines.count > 20 { lines.removeFirst() } }
         case .speaking(let speaking):
-            lowerVoices(speaking)
+            translatorSpeaking = speaking
         }
         refresh()
     }
 
-    /// The translator's voice arriving means it's on.
+    /// The translator's voice arriving means it's on. Someone else's voice arriving while it's on is lowered too.
     func subscribed(_ publication: RemoteTrackPublication, of participant: RemoteParticipant) {
-        guard participant.kind == .agent, publication.kind == .audio else { return }
+        guard publication.kind == .audio else { return }
+        guard participant.kind == .agent else {
+            if translatorOn { (publication.track as? RemoteAudioTrack)?.volume = voiceLevel(of: participant) }
+            return
+        }
         translatorOn = true
         refresh()
     }
@@ -201,14 +217,28 @@ import PorchCore
     }
 
     private func ended() {
-        lowerVoices(false)
+        translatorSpeaking = false
+        setVoiceLevels()
         captionTask?.cancel(); caption.text = nil
     }
 
-    private func lowerVoices(_ lower: Bool) {
+    /// How loud someone on the call plays while translation is on, so the translation stands out: under the
+    /// translator's voice, everyone. On family phones, the bedside's own voice stays lower in between too, since its
+    /// words come again in the translator's. On the bedside, family voices are at full volume in between: a sentence
+    /// already in the bedside's language isn't said again, so their own voice is all it hears.
+    static let underTranslator = 0.15
+    static let besideTranslation = 0.5
+    private func voiceLevel(of participant: RemoteParticipant) -> Double {
+        guard translatorOn else { return 1 }
+        if translatorSpeaking { return Self.underTranslator }
+        return bedsideID != nil && participant.identity?.stringValue == bedsideID ? Self.besideTranslation : 1
+    }
+
+    private func setVoiceLevels() {
         guard let room = room() else { return }
         for participant in room.remoteParticipants.values where participant.kind != .agent {
-            for publication in participant.audioTracks { (publication.track as? RemoteAudioTrack)?.volume = lower ? 0.3 : 1 }
+            let level = voiceLevel(of: participant)
+            for publication in participant.audioTracks { (publication.track as? RemoteAudioTrack)?.volume = level }
         }
     }
 
@@ -232,6 +262,9 @@ import PorchCore
     func stop() { send(on: false, language: chosen) }
 
     func choose(_ option: BedsideLanguage) {
+        // Translation is already on, but the translator isn't in the call yet: the server would remember this language
+        // and the dispatch already under way would keep the old one.
+        guard canChangeLanguage || !isOn else { return }
         let previous = chosen
         chosen = option
         // A change the server didn't take leaves the language as it was.
@@ -508,7 +541,7 @@ private final class CallTranslationSheet: UIViewController {
                 var attributes = attributes; attributes.font = PorchStyle.systemFont(16); return attributes
             }
             chip.configuration = configuration
-            chip.isEnabled = !translation.sending
+            chip.isEnabled = translation.canChangeLanguage
             chip.accessibilityTraits = chosen ? [.button, .selected] : .button
         }
         chips.setNeedsLayout(); chips.invalidateIntrinsicContentSize()

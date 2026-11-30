@@ -20,7 +20,12 @@ For each sentence someone finishes:
    starting on the first sentence once it's written when there's more after it (`voicePieces` in `src/interpreter.ts`):
    `porch-translation-bedside` or `porch-translation-family`. Each app unsubscribes from the other side's track
    itself; LiveKit's server-side unsubscribe doesn't stop a participant that joined with auto-subscribe. A phone guest
-   hears both. The apps lower the other voices while the translator speaks.
+   hears both. The apps lower the other voices to 15% while the translator speaks, and family phones keep the
+   bedside's own voice at half volume in between, since its words come again in the translator's.
+
+It starts listening as soon as it joins the call, before anything else, and the family's app says "Starting
+translation…" until it has joined: nothing said before then is heard. On LiveKit Cloud's Build plan an agent that
+has been idle is shut down, and starting it again took 10 to 20 seconds.
 
 It also sends the words to the apps on the `porch-translation` data topic (`src/interpreter.ts`, `Message`): family see
 what was heard and what was said; the bedside shows what is said to it.

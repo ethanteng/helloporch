@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ethanteng.helloporch.core.BedsideLanguage
+import com.ethanteng.helloporch.core.CallGuestRules
 import com.ethanteng.helloporch.core.CallTranslationLine
 import com.ethanteng.helloporch.core.CallTranslationMessage
 import com.ethanteng.helloporch.core.FamilyCallRecord
@@ -31,7 +32,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * it; every call starts with it off. While it's on, a card above the buttons says which language the bedside hears and
  * shows the latest exchange. Tapping the card opens a sheet to change the language for this call, read back the
  * conversation (so they can tell when something was misheard) or stop. The bedside shows "Translation on" and, large,
- * what the translator says to it. Other voices are lowered while the translator speaks.
+ * what the translator says to it. Other voices are lowered while it's on (see [voiceLevel]).
  *
  * [PorchCall] owns it and forwards its room's data, subscriptions and people. Main thread only.
  */
@@ -43,8 +44,16 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
     private val myID = session.credential.deviceID
     private val callID = session.call.id
 
-    /** The translator is in the call, as it last said or as the room shows. */
-    var translatorOn by mutableStateOf(false); private set
+    private var translatorHere by mutableStateOf(false)
+    /** The translator is in the call, as it last said or as the room shows. It starts listening as soon as it joins. */
+    var translatorOn: Boolean
+        get() = translatorHere
+        private set(value) { if (value != translatorHere) { translatorHere = value; setVoiceLevels() } }
+    /** The translator is saying something to this side. */
+    private var translatorSpeaking = false
+        set(value) { if (value != field) { field = value; setVoiceLevels() } }
+    /** Family: the bedside's identity on the call, the call's other end. */
+    private val bedsideID = if (bedside) null else CallGuestRules.bedsideID(session.call, myID)
     /** Bedside: what the translator just said to it, for a while. */
     var caption by mutableStateOf<String?>(null); private set
     /** Family: the last few things said, newest last. */
@@ -71,8 +80,13 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
     /** The language the bedside hears: chosen here, or confirmed by the server. Null until then: the bedside's own. */
     val language get() = chosen ?: record?.translation?.language?.let(BedsideLanguage::fromCode)
     val showsCaption get() = bedside && translatorOn
-    /** Turning on, before the server says it's on: the card says so instead of a language. */
-    val starting get() = sending && requested == true
+    /** On, but the translator isn't in the call yet: the card says so instead of a language. It can take a while to
+     * start, and it doesn't hear anything said before it's there. LiveKit Cloud can take 10 to 20 seconds to start it
+     * after a quiet spell. */
+    val starting get() = isOn && !translatorOn
+    /** A language change is a message to the translator, so it waits until the translator is in the call. One sent
+     * earlier is kept by the server and shown here, and the translator never hears it. */
+    val canChangeLanguage get() = translatorOn && !sending
     /** Whether a line was said by this phone's person, for the transcript's "You". */
     fun isMine(line: CallTranslationLine) = line.speaker == myID
 
@@ -101,16 +115,17 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
             }
             is CallTranslationMessage.Line ->
                 if (bedside) message.line.said?.let(::showCaption) else lines = (lines + message.line).takeLast(20)
-            is CallTranslationMessage.Speaking -> lowerVoices(message.on)
+            is CallTranslationMessage.Speaking -> translatorSpeaking = message.on
         }
     }
 
-    /** The translator's voice arriving means it's on. */
+    /** The translator's voice arriving means it's on. Someone else's voice arriving while it's on is lowered too. */
     fun subscribed(participant: Participant, publication: TrackPublication) {
-        if (participant.kind == Participant.Kind.AGENT && publication.kind == Track.Kind.AUDIO) {
+        if (publication.kind != Track.Kind.AUDIO) return
+        if (participant.kind == Participant.Kind.AGENT) {
             turnedOff = false
             translatorOn = true
-        }
+        } else if (translatorOn) (publication.track as? RemoteAudioTrack)?.setVolume(voiceLevel(participant))
     }
 
     /** Someone left. When it's the translator, captions go and voices return to normal. */
@@ -131,6 +146,9 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
     fun closeSheet() { sheetOpen = false }
 
     fun choose(option: BedsideLanguage) {
+        // Translation is already on, but the translator isn't in the call yet: the server would remember this language
+        // and the dispatch already under way would keep the old one.
+        if (isOn && !canChangeLanguage) return
         val previous = chosen
         chosen = option
         // A change the server didn't take leaves the language as it was.
@@ -174,20 +192,36 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
 
     private fun ended() {
         sheetOpen = false
-        lowerVoices(false)
+        translatorSpeaking = false
+        setVoiceLevels()
         captionJob?.cancel(); caption = null
     }
 
     private fun translatorPresent() = room().remoteParticipants.values.any { it.kind == Participant.Kind.AGENT }
 
-    private fun lowerVoices(lower: Boolean) {
+    /** How loud someone on the call plays while translation is on, so the translation stands out, as on iOS: under the
+     * translator's voice, everyone. On family phones, the bedside's own voice stays lower in between too, since its
+     * words come again in the translator's. On the bedside, family voices are at full volume in between: a sentence
+     * already in the bedside's language isn't said again, so their own voice is all it hears. */
+    private fun voiceLevel(participant: Participant): Double = when {
+        !translatorOn -> 1.0
+        translatorSpeaking -> UNDER_TRANSLATOR
+        bedsideID != null && participant.identity?.value == bedsideID -> BESIDE_TRANSLATION
+        else -> 1.0
+    }
+
+    private fun setVoiceLevels() {
         for (participant in room().remoteParticipants.values) {
             if (participant.kind == Participant.Kind.AGENT) continue
-            for ((_, track) in participant.audioTrackPublications) (track as? RemoteAudioTrack)?.setVolume(if (lower) 0.3 else 1.0)
+            val level = voiceLevel(participant)
+            for ((_, track) in participant.audioTrackPublications) (track as? RemoteAudioTrack)?.setVolume(level)
         }
     }
 
     companion object {
+        const val UNDER_TRANSLATOR = 0.15
+        const val BESIDE_TRANSLATION = 0.5
+
         /** Each side hears only the translation meant for it. LiveKit's server can't unsubscribe someone who joined with
          * auto-subscribe, so the call drops the other side's track itself, whether or not this class exists for it (a
          * family member rung into a call has no translation controls). */

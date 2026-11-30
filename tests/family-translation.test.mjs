@@ -25,6 +25,7 @@ function fixture() {
     start: async (room, metadata) => { if (failing.value) throw new Error('down'); calls.push({ start: room, metadata: JSON.parse(metadata) }); },
     configure: async (room, message) => { if (failing.value) throw new Error('down'); calls.push({ configure: room, message }); },
     stop: async room => { if (failing.value) throw new Error('down'); calls.push({ stop: room }); },
+    wake: async callID => { if (failing.value) throw new Error('down'); calls.push({ wake: callID }); },
   };
   let now = 1_800_000_000;
   const send = (action, values={}, credential, code) => handleFamily(new Request('https://porch.example/api/family',{method:'POST',
@@ -91,6 +92,37 @@ test('an earlier check-in cannot put the bedside language back or hide translati
   // Closing Porch sends a newer check-in that doesn't mention language. It must not wipe what was just said.
   await f.json('poll',{available:false,launch,sequence:4},bedside.credential);
   assert.equal((await f.json('poll',{available:true},bedside.credential)).state.bedsideLanguage,'es');
+});
+
+test('the translator is woken when the family member who could turn it on joins the call, ringing or answered', async () => {
+  // LiveKit Cloud can take 10 to 20 seconds to start an idle translator, longer than people wait before talking.
+  const f=fixture();
+  const bedside=await f.json('createHousehold',{name:'Mom'},undefined,pin);
+  const invitation=await f.json('createInvite',{name:'Ethan',permissions:{audio:true,video:true}},bedside.credential,pin);
+  const ethan=await f.json('claimInvite',{code:invitation.code,name:'Ethan'});
+  await f.json('poll',{available:true,features:['translation']},bedside.credential); await f.json('poll',{available:true},ethan.credential);
+  const callID=(await f.json('startCall',{targetID:bedside.state.me.id,mode:'video',kind:'call'},ethan.credential)).state.call.id;
+  // Ethan joins while it rings, before Mom answers.
+  await f.json('joinCall',{callID},ethan.credential);
+  assert.deepEqual(f.calls,[{ wake: callID }]);
+  await f.json('acceptCall',{callID,available:true},bedside.credential);
+  // The bedside can't turn it on, so its joining doesn't wake it again.
+  await f.json('joinCall',{callID},bedside.credential);
+  assert.deepEqual(f.calls,[{ wake: callID }]);
+  // Nor does joining again once it's on.
+  await f.json('setCallTranslation',{callID,on:true},ethan.credential);
+  await f.json('joinCall',{callID},ethan.credential);
+  assert.equal(f.calls.filter(c => c.wake).length,1);
+  // Waking it failing doesn't hold up the call.
+  await f.json('setCallTranslation',{callID,on:false},ethan.credential);
+  f.failing.value=true;
+  assert.ok((await f.json('joinCall',{callID},ethan.credential)).token);
+});
+
+test('the translator is not woken for a bedside that cannot show translation', async () => {
+  const f=fixture(),{ethan,callID}=await f.connected({ features: [] });
+  await f.json('joinCall',{callID},ethan.credential);
+  assert.deepEqual(f.calls,[]);
 });
 
 test('translation is offered only once the server knows the translator', async () => {
