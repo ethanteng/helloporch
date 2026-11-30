@@ -2656,6 +2656,26 @@ final class CallScreenLayoutTests: XCTestCase {
         window.isHidden = true
     }
 
+    @MainActor func testTranslationSaysStartingUntilTheTranslatorIsInTheCall() throws {
+        // The server has turned it on, but the translator hasn't joined yet (LiveKit Cloud can take 10 to 20 seconds
+        // to start it). It hears nothing said before it's there, so the card doesn't say Mom hears it yet.
+        let json = #"{"id":"c","from":"me","to":"bedside","mode":"video","kind":"call","state":"accepted","createdAt":1,"expiresAt":9007199254740991,"callerName":"Mom","translationAvailable":true,"translation":{"on":true,"language":"zh-Hant","by":"me","at":1}}"#
+        let record = try JSONDecoder().decode(FamilyCallRecord.self, from: Data(json.utf8))
+        let translation = CallTranslation(bedside: false, credential: FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "me.secret", role: .family),
+                                          callID: "c", peerName: "Mom", room: { nil }, call: { record })
+        func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+        let card = try XCTUnwrap(descendants(translation.panel).first { $0.accessibilityIdentifier == "call.translation.language" })
+        XCTAssertFalse(translation.panel.isHidden)
+        XCTAssertFalse(card.isHidden)
+        XCTAssertEqual(card.accessibilityLabel, "Starting translation…")
+        XCTAssertEqual(translation.button?.configuration?.title, "Translating")
+        // Talk as you usually do… comes only once it's listening.
+        XCTAssertFalse(descendants(translation.panel).contains { ($0 as? UILabel)?.text?.hasPrefix("Talk as you usually do") == true && !$0.isHidden })
+        // Under the translator's voice the other voices are much quieter than beside it.
+        XCTAssertLessThan(CallTranslation.underTranslator, CallTranslation.besideTranslation)
+        XCTAssertLessThan(CallTranslation.besideTranslation, 1)
+    }
+
     @MainActor func testEndingACallClosesWhatTheCallScreenPresented() throws {
         // Such as the translation sheet, open when the other person hangs up.
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)

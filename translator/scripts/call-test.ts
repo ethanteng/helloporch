@@ -2,19 +2,24 @@
 // into it, and each plays recorded sentences in turn. Reports what the translator heard and said, how long after each
 // sentence ended its words and voice arrived, and saves what each side heard as a WAV file to listen to.
 //
-//   node scripts/call-test.ts <folder with clips.json and 16 kHz s16le .pcm clips> [clip ids in order...]
+//   node scripts/call-test.ts <folder with clips.json and 16 kHz s16le .pcm clips> [--on-join] [clip ids in order...]
+//
+// `--on-join` starts the first sentence the moment the translator is in the room, as someone does once the app says
+// translation is on, instead of a few seconds later.
 //
 // Uses LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET for the room, and a translator worker already running
 // (`npm run dev`) against the same server. Clips whose id starts with "m" are Mom's; the rest are Ethan's.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join as path } from "node:path";
-import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource,
+import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, ParticipantKind, Room, RoomEvent, TrackKind, TrackPublishOptions, TrackSource,
   type RemoteTrack } from "@livekit/rtc-node";
 import { AccessToken, AgentDispatchClient } from "livekit-server-sdk";
 import { agentName, topics, trackNames } from "../src/agent.ts";
 import type { Message } from "../src/interpreter.ts";
 
-const [folder, ...order] = process.argv.slice(2);
+const [folder, ...rest] = process.argv.slice(2);
+const onJoin = rest.includes("--on-join");
+const order = rest.filter(a => a !== "--on-join");
 const url = process.env.LIVEKIT_URL!, key = process.env.LIVEKIT_API_KEY!, secret = process.env.LIVEKIT_API_SECRET!;
 if (!folder || !url || !key || !secret) throw new Error("Give the clips folder, and set LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET.");
 const clips: { id: string; text: string }[] = JSON.parse(readFileSync(path(folder, "clips.json"), "utf8"));
@@ -94,11 +99,14 @@ const dispatch = new AgentDispatchClient(url.replace(/^ws/, "http"), key, secret
 await dispatch.createDispatch(roomName, agentName, { metadata: JSON.stringify({ bedside: "mom", bedsideLanguage: "zh-Hant",
   bedsideVoice: "Z8Aisvg1z70p27kGvkZZ", familyLanguage: "en", familyVoice: "OYTbf65OHHFELVut7v2H" }) });
 console.log(`${at()} dispatched the translator into ${roomName}`);
-for (let waited = 0; ![...mom.room.remoteParticipants.values()].some(p => p.attributes["porch.translator"] === "1"); waited++) {
-  if (waited > 300) throw new Error("The translator didn't join. Is `npm run dev` running against this server?");
-  await new Promise(r => setTimeout(r, 100));
+// The apps take the translator being in the room as translation being on (ios/Porch/CallTranslation.swift).
+const here = (p: { kind: ParticipantKind; attributes: Record<string, string> }) => onJoin ? p.kind === ParticipantKind.AGENT : p.attributes["porch.translator"] === "1";
+for (let waited = 0; ![...mom.room.remoteParticipants.values()].some(here); waited++) {
+  if (waited > 3000) throw new Error("The translator didn't join. Is `npm run dev` running against this server?");
+  await new Promise(r => setTimeout(r, 10));
 }
-await new Promise(r => setTimeout(r, 3_000));
+console.log(`${at()} the translator is in the room`);
+if (!onJoin) await new Promise(r => setTimeout(r, 3_000));
 
 for (const clip of script) {
   const speaker = clip.id.startsWith("m") ? mom : ethan, listener = speaker === mom ? ethan : mom;

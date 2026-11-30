@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { echoTailMs, Interpreter, similarity, voicePieces, type InterpreterConfig, type InterpreterDeps, type Message, type Side } from "../src/interpreter.ts";
 import type { Language } from "../src/languages.ts";
-import { parseJobConfig } from "../src/agent.ts";
+import { isWakeUp, parseJobConfig } from "../src/agent.ts";
 import { readAhead } from "../src/read-ahead.ts";
 import { firstVoiceThatSpeaks, VoiceDidNotStart } from "../src/voice.ts";
 import { translationRequest, withoutQuiet } from "../src/translate.ts";
@@ -251,6 +251,12 @@ test("job details from the calling server are checked", () => {
   assert.deepEqual(parseJobConfig(JSON.stringify(good)), good);
   assert.throws(() => parseJobConfig(JSON.stringify({ ...good, bedsideLanguage: "fr" })));
   assert.throws(() => parseJobConfig(JSON.stringify({ ...good, bedside: "" })));
+  // A wake-up job carries nothing else, and a call's job is never one.
+  assert.equal(isWakeUp(JSON.stringify({ wake: true })), true);
+  assert.equal(isWakeUp(JSON.stringify(good)), false);
+  assert.equal(isWakeUp(JSON.stringify({ wake: "yes" })), false);
+  assert.equal(isWakeUp("not json"), false);
+  assert.equal(isWakeUp("null"), false);
 });
 
 test("Each line is spoken with whose words it is, so a caregiver's own voice says only theirs", async () => {

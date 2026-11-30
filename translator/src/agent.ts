@@ -37,6 +37,13 @@ export function parseJobConfig(metadata: string): JobConfig {
     ...(typeof v.by === "string" && v.by ? { by: v.by } : {}), ...(Object.keys(ownVoices).length ? { ownVoices } : {}) };
 }
 
+/** A job that only wakes the translator up: the calling server sends one when a call that may want translation
+ * starts (lib/family/translation.ts, `translatorWakeUp`), because LiveKit Cloud shuts down an idle agent and starting
+ * it again took 10 to 20 seconds. Its room is never the call's, and the translator doesn't join it. */
+export function isWakeUp(metadata: string) {
+  try { return (JSON.parse(metadata) as { wake?: unknown } | null)?.wake === true; } catch { return false; }
+}
+
 /** Google's live transcription handled mixed English and Mandarin best (scripts/stt-bench.ts); AssemblyAI is the fallback. */
 function recognizer(languagesHeard: Language[]) {
   return new inference.STT({
@@ -50,23 +57,21 @@ const isPerson = (p: RemoteParticipant) => p.kind !== ParticipantKind.AGENT;
 
 export default defineAgent({
   entry: async (ctx: JobContext) => {
+    // The job only stays open until it's shut down, connected or not.
+    if (isWakeUp(ctx.job.metadata)) { log("awake for a call"); ctx.shutdown("woken up"); return; }
     const config = parseJobConfig(ctx.job.metadata);
     const anthropicConfigured = !!process.env.ANTHROPIC_API_KEY;
     const elevenLabsKey = process.env.ELEVENLABS_API_KEY;
     if (!anthropicConfigured || !elevenLabsKey) throw new Error("The translator needs ANTHROPIC_API_KEY and ELEVENLABS_API_KEY.");
-    await ctx.connect(undefined, AutoSubscribe.AUDIO_ONLY);
     const room = ctx.room;
     const voices: Record<Side, string> = { bedside: config.bedsideVoice, family: config.familyVoice };
     const ownVoices = new Map(Object.entries(config.ownVoices ?? {}));
 
-    // One track per side, so each side hears only the translation meant for it.
+    // One track per side, so each side hears only the translation meant for it. They're published once listening has
+    // begun (below), and the voice waits for them.
     const sources = {} as Record<Side, AudioSource>;
-    for (const side of ["bedside", "family"] as const) {
-      sources[side] = new AudioSource(voiceSampleRate, 1);
-      const track = LocalAudioTrack.createAudioTrack(trackNames[side], sources[side]);
-      await room.localParticipant!.publishTrack(track, new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
-    }
-    await room.localParticipant!.setAttributes({ "porch.translator": "1" });
+    for (const side of ["bedside", "family"] as const) sources[side] = new AudioSource(voiceSampleRate, 1);
+    let published: Promise<unknown> = Promise.resolve();
 
     const send = (message: Message, to: Side | "everyone") => {
       const people = [...room.remoteParticipants.values()].filter(isPerson).map(p => p.identity);
@@ -79,6 +84,7 @@ export default defineAgent({
     // one voice request at a time, and plays as it streams in. A family member's words reach the bedside in their own
     // voice when they recorded one; everyone else's, and the bedside's words to family, in the listed voice.
     const speak = async (to: Side, pieces: AsyncIterable<string>, language: Language, speaker: string) => {
+      await published;
       const source = sources[to];
       const frame = voiceSampleRate / 100; // 10 ms
       let pending = new Int16Array(0);
@@ -113,10 +119,14 @@ export default defineAgent({
     };
     const interpreter = new Interpreter(config, { translate: claudeTranslator(), speak, send, now: Date.now, log });
 
-    // Speech recognition for each person on the call, restarted when the bedside's language changes.
-    const listeners = new Map<string, () => void>();
-    const listen = (participant: RemoteParticipant, track: RemoteTrack) => {
-      listeners.get(participant.identity)?.();
+    // Speech recognition for each person on the call, restarted when the bedside's language changes. Audio that
+    // arrives while recognition is still connecting is kept and sent once it has.
+    const listeners = new Map<string, { track: string | undefined; stop: () => void }>();
+    const listen = (participant: RemoteParticipant, track: RemoteTrack, again = false) => {
+      // The track's subscription and the look round the room just after connecting can both find the same track.
+      // Hearing it once keeps to one recognition connection a person: the LiveKit project allows five at a time.
+      if (!again && track.sid && listeners.get(participant.identity)?.track === track.sid) return;
+      listeners.get(participant.identity)?.stop();
       const recognition = recognizer([interpreter.familyLanguage, interpreter.bedsideLanguage]).stream();
       const audio = new AudioStream(track, 16_000, 1).getReader();
       let stopped = false;
@@ -135,27 +145,29 @@ export default defineAgent({
           void interpreter.heard(participant.identity, participant.name || participant.identity, text);
         }
       })().catch(error => log("recognition stopped", error));
-      listeners.set(participant.identity, () => {
+      const listener = { track: track.sid, stop: () => {
         stopped = true;
         audio.cancel().catch(() => {});
         try { recognition.close(); } catch { /* already closed */ }
-        listeners.delete(participant.identity);
-      });
+        if (listeners.get(participant.identity) === listener) listeners.delete(participant.identity);
+      } };
+      listeners.set(participant.identity, listener);
     };
-    const listenAgain = () => {
+    /** Everyone whose voice has arrived. `again`: start over, as for a new language. */
+    const listenToEveryone = (again = false) => {
       for (const p of room.remoteParticipants.values()) {
         const track = [...p.trackPublications.values()].find(t => t.kind === TrackKind.KIND_AUDIO && t.track)?.track;
-        if (isPerson(p) && track) listen(p, track as RemoteTrack);
+        if (isPerson(p) && track) listen(p, track as RemoteTrack, again);
       }
     };
 
     room.on(RoomEvent.TrackSubscribed, (track, _publication, participant) => {
       if (track.kind === TrackKind.KIND_AUDIO && isPerson(participant)) listen(participant, track);
     });
-    room.on(RoomEvent.TrackUnsubscribed, (_track, _publication, participant) => listeners.get(participant.identity)?.());
+    room.on(RoomEvent.TrackUnsubscribed, (_track, _publication, participant) => listeners.get(participant.identity)?.stop());
     const leave = (reason: string) => { log(`leaving: ${reason}`); ctx.shutdown(reason); };
     room.on(RoomEvent.ParticipantDisconnected, participant => {
-      listeners.get(participant.identity)?.();
+      listeners.get(participant.identity)?.stop();
       // Only the person who turned translation on can turn it off, so it goes when they do, such as Ethan hanging up
       // while Mom and the brother he rang in keep talking.
       if (participant.identity === config.by) leave("the person who turned it on left");
@@ -169,19 +181,27 @@ export default defineAgent({
         if (message?.type === "language" && isLanguage(message.language) && typeof message.voice === "string") {
           voices.bedside = message.voice;
           interpreter.setLanguage(message.language);
-          listenAgain();
+          listenToEveryone(true);
         }
       } catch (error) { log("ignored a control message", error); }
     });
     ctx.addShutdownCallback(async () => {
       send({ type: "state", on: false, language: interpreter.bedsideLanguage }, "everyone");
-      for (const stop of [...listeners.values()]) stop();
+      for (const listener of [...listeners.values()]) listener.stop();
     });
+
+    // Listening comes first: the apps show translation as ready once the translator is in the call, and people start
+    // talking then. Everything above is in place before connecting, so no one's voice arrives before it's heard.
+    await ctx.connect(undefined, AutoSubscribe.AUDIO_ONLY);
+    listenToEveryone();
+    published = Promise.all((["bedside", "family"] as const).map(side => room.localParticipant!.publishTrack(
+      LocalAudioTrack.createAudioTrack(trackNames[side], sources[side]), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }))));
+    await published;
+    await room.localParticipant!.setAttributes({ "porch.translator": "1" });
 
     // Right after connecting, the room's people may not have arrived yet (on LiveKit Cloud they hadn't).
     const bedsideHere = await Promise.race([ctx.waitForParticipant(config.bedside).then(() => true), new Promise<false>(r => setTimeout(() => r(false), 20_000))]);
     if (!bedsideHere) { leave("the bedside isn't on the call"); return; }
-    listenAgain();
     send({ type: "state", on: true, language: interpreter.bedsideLanguage }, "everyone");
   },
 });
