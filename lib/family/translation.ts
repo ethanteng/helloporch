@@ -3,6 +3,7 @@ import { bedsideLanguage, callIDFor, callRoom, FamilyError, isBedsideLanguage, m
   type Household, type Member } from "./household.ts";
 import { speechCatalog, speechVoice } from "./speech.ts";
 import type { FamilyStore } from "./store.ts";
+import { translationReport } from "./usage-ledger.ts";
 import { familyVoices } from "./voices.ts";
 
 // Live translation on a Porch call with the bedside. The family member on the call turns it on when they can't get
@@ -106,9 +107,10 @@ export async function handleTranslationAction(_action: string, { store, now, hou
   try {
     if (input.on && !current?.on) {
       // `by`: the translator leaves when they do, since no one else on the call can turn it off.
-      const own = ownVoices(house);
+      const own = ownVoices(house), report = translationReport(house.id, call.id);
       await services.start(room, JSON.stringify({ bedside: bedside.id, bedsideLanguage: language, bedsideVoice: voiceFor(house, language),
-        familyLanguage, familyVoice: voiceFor(house, familyLanguage), by: me.id, ...(Object.keys(own).length ? { ownVoices: own } : {}) }));
+        familyLanguage, familyVoice: voiceFor(house, familyLanguage), by: me.id, ...(Object.keys(own).length ? { ownVoices: own } : {}),
+        ...(report ? { report } : {}) }));
     } else if (input.on && current?.language !== language) {
       await services.configure(room, { type: "language", language, voice: voiceFor(house, language) });
     } else if (!input.on && current?.on) {
