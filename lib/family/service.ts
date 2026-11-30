@@ -6,7 +6,7 @@ import { activationKey, createActivation, markInvitationSetUp, rememberHousehold
 import { checkCaregiverCode, configureCaregiverPIN, initializeCaregiverPIN, caregiverPINKey, CaregiverAuthError } from "./caregiver.ts";
 
 import { activePhoneGuest, activePorchGuest, attendanceShared, bedsideDevice, bedsideLanguage, callIDFor, callKind, callRoom, carriesOn, deliveryUnavailable, finishCall, leaveCall, phoneGuestIdentity, presentMembers, type PorchGuest, config, displayName, displayPhoto, dropInAllowed, everyCallOn, expire, FamilyError, isBedsideLanguage, isCaregiver, mayDropIn, mutate, noCallLimit, noteAttendance, phoneDropIn, publicEveryCall, requireValue, ringLimits, ringSeconds, takesAvailability, type Auth, type Call, type Household, type Invite, type Member, type Permissions } from "./household.ts";
-import { callHistory, callLogEntry, recordCallAfter } from "./call-log.ts";
+import { callHistory, callLogEntry, phoneCallRecords, recordCallAfter, type PhoneCallRecords } from "./call-log.ts";
 import { cleanupInboundCall, reconcileInboundCall, type InboundDependencies } from "./inbound.ts";
 import { blobMediaStore, type MediaStore } from "./media.ts";
 import { discardMedia, handleMessageAction, heldCount, maintainMessages, messageActions, publicInbox, removeMessagesFrom, removeMessagesTo, unheardCount, waitingCount, type MessageRecord } from "./messages.ts";
@@ -30,7 +30,9 @@ import { handleTranslationAction, shouldWakeTranslator, translationActions, tran
 export type FamilyDependencies = InboundDependencies & { media?: MediaStore; sendAlert?: (device: VoIPRegistration, alert: MessageAlert) => Promise<PushResult>;
   synthesize?: Synthesize; translate?: Translate; voices?: VoiceService;
   phoneGuestServices?: (configuration: CallServer) => PhoneGuestServices; numberServices?: (settings: NumberSettings) => NumberServices;
-  translationServices?: (configuration: CallServer) => TranslationServices };
+  translationServices?: (configuration: CallServer) => TranslationServices;
+  /** How the bedside's calls to phones went, for Call history. */
+  phoneCallRecords?: () => PhoneCallRecords | undefined };
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -351,7 +353,7 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
       // A call that has run out shows as it ended, though no device has checked in since to save that.
       const house: Household = JSON.parse(raw);
       expire(house, now);
-      return callJSON({ calls: await callHistory(store, house, now) });
+      return callJSON({ calls: await callHistory(store, house, now, (dependencies.phoneCallRecords ?? phoneCallRecords)()) });
     }
     if (messageActions.has(String(action))) {
       const raw = await store.get(`house:${auth.householdID}`);

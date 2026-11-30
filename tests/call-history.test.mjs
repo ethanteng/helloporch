@@ -5,7 +5,7 @@ import { AccessToken, ParticipantInfo } from 'livekit-server-sdk';
 import { handleFamily } from '../lib/family/service.ts';
 import { handleInboundWebhook, inboundRoomPrefix } from '../lib/family/inbound.ts';
 import { handlePhoneCall } from '../lib/calls/phone.ts';
-import { callLogLimits } from '../lib/family/call-log.ts';
+import { callLogLimits, twilioPhoneCalls } from '../lib/family/call-log.ts';
 
 class MemoryStore {
   values = new Map(); lifetimes = new Map();
@@ -230,6 +230,128 @@ test('phone calls in, and the bedside dialing a phone, are in the history', asyn
   const again = await (await handlePhoneCall(phoneRequest({ phoneNumber: '+14155550123', name: 'David' }), 'prepare', legacy)).json();
   assert.equal((await handlePhoneCall(phoneRequest({ controlToken: again.controlToken }), 'start', legacy)).status, 200);
   assert.equal((await f.history(bedside.credential)).length, 3);
+});
+
+// The bedside dialing regular phones through handlePhoneCall, as its app does.
+function phoneDialer(f, householdID) {
+  const rooms = new Map();
+  const services = () => ({
+    rooms: { async getParticipant(room) { const p = rooms.get(room); if (!p) throw Object.assign(Error('gone'), { code: 'not_found' }); return p; },
+      async updateParticipant(room, _identity, options) { Object.assign(rooms.get(room).attributes, options.attributes); }, async deleteRoom(room) { rooms.delete(room); } },
+    sip: { async createSipParticipant() { return {}; } },
+  });
+  const dependencies = { now: f.now, store: f.store, services,
+    authorize: async () => ({ apiKey: env.LIVEKIT_API_KEY, apiSecret: env.LIVEKIT_API_SECRET, serverUrl: env.LIVEKIT_URL, householdID }) };
+  const request = body => new Request('https://porch.example/api/calls/phone', { method: 'POST', body: JSON.stringify(body) });
+  return async (phoneNumber, name) => {
+    const prepared = await (await handlePhoneCall(request({ phoneNumber, name }), 'prepare', dependencies)).json();
+    rooms.set(prepared.room, { attributes: {} });
+    assert.equal((await handlePhoneCall(request({ controlToken: prepared.controlToken }), 'start', dependencies)).status, 200);
+    return f.now();
+  };
+}
+
+test("the bedside's calls to a phone say how they went once the phone company has them", async () => {
+  process.env.PORCH_PHONE_NUMBERS = '+14155550123,+14155550200,+14155550300,+14155550400';
+  // Twilio's records, as the lookup gives them: when each was dialed, and how it went.
+  const records = new Map(), lookups = [];
+  let failing = false;
+  const lookup = async (number, from, to) => {
+    lookups.push(number);
+    if (failing) throw Error('Twilio is down');
+    return (records.get(number) ?? []).filter(r => r.createdAt >= from - 86400 && r.createdAt <= to + 86400);
+  };
+  const f = fixture({ phoneCallRecords: () => lookup }), { bedside } = await f.setup();
+  const dial = phoneDialer(f, bedside.state.householdID);
+  const record = (number, entry) => records.set(number, [...(records.get(number) ?? []), entry]);
+
+  // Mom calls David and they talk for 2 min 15 s after 30 s of ringing; Twilio notes the call a second after Porch dials.
+  const talked = await dial('+14155550123', 'David');
+  record('+14155550123', { createdAt: talked + 1, status: 'completed', startedAt: talked + 31, endedAt: talked + 166 });
+  // She calls again later and nobody answers.
+  f.advance(600); const unanswered = await dial('+14155550123', 'David');
+  record('+14155550123', { createdAt: unanswered + 1, status: 'no-answer', startedAt: unanswered + 1, endedAt: unanswered + 46 });
+  // Aunt May's number doesn't go through.
+  f.advance(120); const failed = await dial('+14155550200', 'Aunt May');
+  record('+14155550200', { createdAt: failed, status: 'failed', startedAt: failed, endedAt: failed + 1 });
+  // Twilio never hears of one call to Bob, and Mom is on the phone with Sue right now.
+  f.advance(60); await dial('+14155550300', 'Bob');
+  f.advance(60); const now = await dial('+14155550400', 'Sue');
+  record('+14155550400', { createdAt: now + 2, status: 'in-progress', startedAt: now + 20 });
+  f.advance(30);
+
+  const outcomes = calls => calls.map(c => [c.name, c.outcome, c.answeredAt, c.endedAt, c.reached]);
+  assert.deepEqual(outcomes(await f.history(bedside.credential)), [
+    ['Sue', 'dialed', undefined, undefined, undefined],
+    ['Bob', 'dialed', undefined, undefined, undefined],
+    ['Aunt May', 'missed', undefined, failed + 1, false],
+    ['David', 'missed', undefined, unanswered + 46, undefined],
+    ['David', 'answered', talked + 31, talked + 166, undefined],
+  ]);
+  assert.deepEqual(lookups.toSorted(), ['+14155550123', '+14155550200', '+14155550300', '+14155550400'], 'one lookup for each number');
+
+  // Settled calls are saved, so only the ones still open are asked about again.
+  lookups.length = 0;
+  records.set('+14155550400', [{ createdAt: now + 2, status: 'completed', startedAt: now + 20, endedAt: now + 80 }]);
+  const later = await f.history(bedside.credential);
+  assert.deepEqual(lookups.toSorted(), ['+14155550300', '+14155550400']);
+  assert.deepEqual(outcomes(later).slice(0, 2), [['Sue', 'answered', now + 20, now + 80, undefined], ['Bob', 'dialed', undefined, undefined, undefined]]);
+
+  // Ten minutes on, Twilio still has no record of Bob's call, so Porch stops asking about it.
+  f.advance(600); lookups.length = 0;
+  assert.equal((await f.history(bedside.credential))[1].unrecorded, true);
+  assert.deepEqual(lookups, ['+14155550300']);
+  lookups.length = 0; await f.history(bedside.credential);
+  assert.deepEqual(lookups, [], 'nothing left to ask about');
+
+  // A lookup that fails leaves the call as it was, and the history still loads.
+  f.advance(60); const offline = await dial('+14155550123', 'David');
+  record('+14155550123', { createdAt: offline + 1, status: 'completed', startedAt: offline + 10, endedAt: offline + 70 });
+  failing = true;
+  assert.equal((await f.history(bedside.credential))[0].outcome, 'dialed');
+  failing = false;
+  assert.deepEqual(outcomes(await f.history(bedside.credential)).slice(0, 1), [['David', 'answered', offline + 10, offline + 70, undefined]]);
+});
+
+test("a call to a phone is matched with the phone company's record dialed closest to it", async () => {
+  process.env.PORCH_PHONE_NUMBERS = '+14155550123';
+  const records = [];
+  const f = fixture({ phoneCallRecords: () => async () => records }), { bedside } = await f.setup();
+  const dial = phoneDialer(f, bedside.state.householdID);
+  // Mom calls David twice in a row; Twilio has no record of the first, and another household called him a minute before.
+  const first = await dial('+14155550123', 'David');
+  f.advance(15); const second = await dial('+14155550123', 'David');
+  records.push({ createdAt: first - 60, status: 'completed', startedAt: first - 50, endedAt: first - 10 },
+    { createdAt: second + 1, status: 'completed', startedAt: second + 5, endedAt: second + 65 });
+  f.advance(30);
+  const [latest, earlier] = await f.history(bedside.credential);
+  assert.deepEqual([latest.outcome, latest.answeredAt, latest.endedAt], ['answered', second + 5, second + 65]);
+  assert.equal(earlier.outcome, 'dialed', "the second call's record isn't the first one's");
+});
+
+test("Twilio's records of Porch's calls to a phone", async () => {
+  const requests = [];
+  const fetcher = async (url, options) => {
+    requests.push({ url: new URL(url), options });
+    return Response.json({ calls: [
+      { direction: 'trunking-terminating', status: 'completed', date_created: 'Sun, 29 Nov 2026 23:50:27 +0000', start_time: 'Sun, 29 Nov 2026 23:50:59 +0000', end_time: 'Sun, 29 Nov 2026 23:53:13 +0000' },
+      { direction: 'trunking-terminating', status: 'ringing', date_created: 'Sun, 29 Nov 2026 23:55:00 +0000', start_time: null, end_time: null },
+      // The same number calling a Porch number isn't one of Porch's calls out.
+      { direction: 'inbound', status: 'completed', date_created: 'Sun, 29 Nov 2026 23:40:00 +0000', start_time: 'Sun, 29 Nov 2026 23:40:00 +0000', end_time: 'Sun, 29 Nov 2026 23:41:00 +0000' },
+    ] });
+  };
+  const sid = `AC${'0'.repeat(32)}`, at = Date.parse('2026-11-29T23:50:26Z') / 1000;
+  const found = await twilioPhoneCalls(sid, 'token-not-real', fetcher)('+14155550123', at, at + 600);
+  assert.deepEqual(found, [
+    { createdAt: at + 1, status: 'completed', startedAt: at + 33, endedAt: at + 167 },
+    { createdAt: Date.parse('2026-11-29T23:55:00Z') / 1000, status: 'ringing' },
+  ]);
+  const [{ url, options }] = requests;
+  assert.equal(url.origin + url.pathname, `https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`);
+  assert.deepEqual(Object.fromEntries(url.searchParams), { To: '+14155550123', 'StartTime>': '2026-11-28', 'StartTime<': '2026-12-01', PageSize: '1000' });
+  assert.equal(options.headers.authorization, `Basic ${Buffer.from(`${sid}:token-not-real`).toString('base64')}`);
+  await assert.rejects(twilioPhoneCalls(sid, 'token-not-real', async () => new Response('{"message":"+14155550123 not found"}', { status: 404 }))('+14155550123', at, at),
+    error => error.message === 'Twilio call lookup failed (404).');
 });
 
 test('history keeps the newest calls for 90 days', async () => {

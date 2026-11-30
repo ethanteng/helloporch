@@ -107,7 +107,7 @@ Caregivers can see the calls to and from the bedside iPad for the last 90 days (
 - **Talked 12 min**: answered; the time counts the bedside's part, so it stops when Mom hangs up even if the call went on without her.
 - **Missed** (in red): a call to the bedside that nobody answered. **No answer**: Mom's call that nobody answered. Mom's unanswered Porch calls also say whether the family phone showed the call (**Their phone showed the call**) or never got it (**Didn't reach their phone**); the second points to background ringing not being set up on that phone, or the phone being offline.
 - **Declined**, **Couldn't reach their Porch** (Porch couldn't reach their app at all), **Ringing now** and **On the call now**.
-- **Called their phone**: the bedside rang someone's regular phone, by itself or as phone fallback. Porch can't tell whether a regular phone was answered.
+- **Called their phone**: the bedside rang someone's regular phone, by itself or as phone fallback. Once the call is over, Porch asks the phone company how it went, so it also says **Talked 12 min** (from when they picked up until the line ended) or **No answer**. **Didn't reach their phone** means the phone company couldn't put the call through. A call still going on, or one the phone company has no record of, shows only **Called their phone**.
 
 Phone callers are named by their approved drop-in name or, on the iPad, the keypad contact saved with that number, and their number is shown too; caller ID can be faked. Names are kept as Porch showed them at the time, including for someone later removed. The current call is listed as soon as it starts. History begins with the server update that added it; earlier calls weren't kept.
 
