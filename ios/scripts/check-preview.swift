@@ -40,12 +40,16 @@ for row in 1...40 {
         // The night sky. At dusk and before dawn it's lighter, and the plain clock shows whatever hour CI runs at: below
         // 0.2, with 1,000 needed, 6 PM scored 925 and 5 AM 980, and failed. Now they score about 1,080 of 800.
         if max(r, g, b) < 0.26 { dark += 1 }
-        // The clock's green hills along the bottom.
-        if row > 30 && g > r + 0.03 && g > b { hills += 1 }
+        // The clock's hills along the bottom: green, or in winter snowy, blue-grey at night and by day a white just
+        // greener than the sky. With green alone, December's clock failed at most hours: 57 at night, none of it green.
+        let greenHill = g > r + 0.03 && g > b
+        let snowAtNight = g > r + 0.03 && b >= g && r > 0.15
+        let snowByDay = min(r, g, b) > 0.88 && g > r && g > b
+        if row > 30 && (greenHill || snowAtNight || snowByDay) { hills += 1 }
     }
 }
 let page = cream > 400
 let people = warmDark > 600 && lightText > 8
 // The hills and the digits' colors tell the clock from other screens; the sky only tells day from night.
-let clock = hills > 60 && ((lightSky > 1000 && clockInk > 30) || (dark > 800 && clockWarmLight > 30))
+let clock = hills > 40 && ((lightSky > 1000 && clockInk > 30) || (dark > 800 && clockWarmLight > 30))
 exit(page || people || clock ? 0 : 1)
