@@ -18,6 +18,8 @@ const number = (n: number) => n.toLocaleString("en-US");
 const minutes = (seconds: number) => !seconds ? zero("0") : seconds < 30 ? "<1 min" : `${number(Math.round(seconds / 60))} min`;
 const money = (n: number) => n >= 0.005 ? n.toLocaleString("en-US", { style: "currency", currency: "USD" }) : n > 0 ? "<$0.01" : "$0.00";
 const count = (n: number) => n ? number(n) : zero("0");
+/** Characters of natural voice, such as "1,204 chars". */
+const chars = (n: number) => n ? `${number(n)} chars` : zero("0");
 /** How long a call was answered, such as "2 h 48 min". */
 function length(seconds: number) {
   const m = Math.round(seconds / 60), h = Math.floor(m / 60);
@@ -79,7 +81,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
             <ul>
               <li><b>Twilio</b>: its own charges. By Porch, only calls and texts on the Porch&rsquo;s number; numbers, voicemail and the rest are in the total. Twilio prices a call shortly after it ends, and counts by UTC day.</li>
               <li><b>ElevenLabs</b>: the plan&rsquo;s characters this billing month, every Porch&rsquo;s voices together. Natural voices stop when it runs out.</li>
-              <li><b>Voices</b> by Porch: announcements, texts read aloud, voicemail greetings and translation, counted by day.</li>
+              <li><b>Voices</b> by Porch: characters read aloud in announcements, texts, voicemail greetings and translation, counted by day.</li>
               <li><b>Translation</b>: minutes, sentences and voice the translator reports when it leaves a call.</li>
               <li><b>App calls</b>: answered time between Porch apps, from call history (the newest 100 calls, up to 90 days).</li>
               <li><b>LiveKit</b>: this calendar month against the free Build plan, whose allowances are hard caps: past one, LiveKit turns away new calls or translation until the 1st. Speech recognition is the translator&rsquo;s time with each person, at Gemini&rsquo;s rate. Read with a person&rsquo;s LiveKit sign-in, which lasts about 30 days.</li>
@@ -187,7 +189,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                     <span className="n">{hidden("App calls")}{minutes(cost.app.voice + cost.app.video)}</span>
                     <span className="n">{hidden("Phone")}{cost.phone ? minutes(cost.phone.seconds) : zero("—")}</span>
                     <span className="n">{hidden("Translated")}{minutes(cost.translation.seconds)}</span>
-                    <span className="n">{hidden("Voices")}{count(voiceTotal(cost))}</span>
+                    <span className="n">{hidden("Voices")}{chars(voiceTotal(cost))}</span>
                     <span className="n">{hidden("Twilio")}{twilioCost === undefined ? zero("—") : twilioCost ? money(twilioCost) : zero("$0.00")}</span>
                     {chevron}
                   </summary>
@@ -203,7 +205,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                         ) : <p className="quiet">{byPorch ? "No Porch number on record." : "Not read."}</p>}
                       </div>
                       <div className="block">
-                        <h3>Voices</h3>
+                        <h3>Voice characters</h3>
                         <ul className="rows">
                           <li><span className="k">Translation</span><span /><span className="v">{count(cost.translation.characters)}</span></li>
                           <li><span className="k">Announcements</span><span /><span className="v">{count(cost.voices.announcements)}</span></li>
@@ -247,7 +249,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                 <span className="n">{hidden("App calls")}{minutes(appVoice + appVideo)}</span>
                 <span className="n">{hidden("Phone")}{phoneSeconds === undefined ? zero("—") : minutes(phoneSeconds)}</span>
                 <span className="n">{hidden("Translated")}{minutes(translated.seconds)}</span>
-                <span className="n">{hidden("Voices")}{count(sumOf(porches, voiceTotal))}</span>
+                <span className="n">{hidden("Voices")}{chars(sumOf(porches, voiceTotal))}</span>
                 <span className="n">{hidden("Twilio")}{byPorch ? money(sumOf(porches, p => twilioTotal(p) ?? 0) + byPorch.unmatched.price) : zero("—")}</span>
                 <span />
               </div>

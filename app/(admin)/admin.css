@@ -343,8 +343,10 @@ table.narrow td:first-child { overflow-wrap: anywhere; }
 .capnum { display: block; font-variant-numeric: tabular-nums; }
 .capnum b { font-size: 1.15rem; }
 .capnum .of { color: var(--muted); font-size: 0.9rem; }
-.costs .porch-rows { min-width: 760px; }
-.costs .cols { grid-template-columns: minmax(170px, 1.5fr) repeat(5, minmax(96px, 0.7fr)) 24px; }
+/* Voices is the widest number, such as "24,460 chars", so its column starts wider. */
+.costs .porch-rows { min-width: 800px; }
+.costs .cols { grid-template-columns: minmax(170px, 1.5fr) repeat(3, minmax(96px, 0.7fr)) minmax(116px, 0.8fr) minmax(96px, 0.7fr) 24px; }
+.costs .cols .n { white-space: nowrap; }
 .costs .panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .porch-other { min-height: 50px; padding-block: 12px; border-bottom: 1px solid var(--line); }
 .block + .block { margin-top: 18px; }
