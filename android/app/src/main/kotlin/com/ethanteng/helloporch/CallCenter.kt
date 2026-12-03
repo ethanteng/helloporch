@@ -101,7 +101,7 @@ class CallCenter(private val app: PorchApplication) {
             call != null -> {
                 NotificationManagerCompat.from(app).cancel(CallNotifications.INCOMING)
                 // Android 11 and later need the microphone named for it to keep recording with the phone locked.
-                CallService.show(app, CallNotifications.ONGOING, CallNotifications.ongoing(app, call.name), serviceTypes(withMicrophone = true))
+                CallService.show(app, CallNotifications.ONGOING, CallNotifications.ongoing(app, call.name, call.answeredAtMillis), serviceTypes(withMicrophone = true))
             }
             system != null -> {
                 // The service may already be showing the in-progress notification. A new foreground id leaves the old one.

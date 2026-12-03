@@ -17,11 +17,13 @@ import com.ethanteng.helloporch.core.CallInactivityTimer
 import com.ethanteng.helloporch.core.CallPreferences
 import com.ethanteng.helloporch.core.CallSlots
 import com.ethanteng.helloporch.core.CallTone
+import com.ethanteng.helloporch.core.ConnectedCall
 import com.ethanteng.helloporch.core.FamilyCallRecord
 import com.ethanteng.helloporch.core.FamilyCallSession
 import com.ethanteng.helloporch.core.FamilyLinks
 import com.ethanteng.helloporch.core.FamilyPerson
 import com.ethanteng.helloporch.core.FamilyServiceException
+import com.ethanteng.helloporch.core.FamilySnapshot
 import com.ethanteng.helloporch.core.KeypadAction
 import com.ethanteng.helloporch.core.LiveKitAddress
 import com.ethanteng.helloporch.core.NativeCall
@@ -45,6 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.math.abs
 
 /**
  * A call, with LiveKit's media: the Android counterpart of iOS's NativeCallViewController. The bedside and family phones
@@ -125,6 +128,24 @@ class PorchCall(
     /** The camera faces the person holding the phone. Their self view is mirrored only then, as on iOS. */
     var frontCamera by mutableStateOf(true); private set
     var keypadHint by mutableStateOf<String?>(null); private set
+    /** How long the call has been on, such as "4:12", for the floating window. Null until Porch knows. */
+    var elapsed by mutableStateOf<String?>(null); private set
+    /** When the call was answered, by this device's clock in milliseconds, which the ongoing call notification counts from. */
+    var answeredAtMillis: Long? = null; private set
+    /** Once the call is connected, the status's first line counts how long ago it was answered: "Video call · 4:12". */
+    private var connectedCall: ConnectedCall? = null
+    /** That line as last shown. The count moves it on only while nothing else, such as Reconnecting…, has taken its place. */
+    private var connectedLine: String? = null
+    /** When a Porch call was answered, in server time, so every screen on it shows the same time. */
+    private var answeredAt: Long? = null
+    /** The server's clock less this device's, in seconds, from the latest check-in. */
+    private var serverSkew: Long? = null
+    /** The check-in [serverSkew] was read from. Another family's check-in publishes this one again unchanged, and its
+     * server time is only as fresh as when it arrived, so only a new one moves the clock. */
+    private var skewSnapshot: FamilySnapshot? = null
+    /** When this device saw a call connect that no server answered, a phone Porch dialed, by `currentTimeMillis`. */
+    private var connectedHere: Long? = null
+    private var clockJob: Job? = null
     /** Permissions the call needs and doesn't have yet. The screen asks for them and answers [permissionsAnswered]. */
     var permissionRequest by mutableStateOf<List<String>?>(null); private set
 
@@ -442,7 +463,7 @@ class PorchCall(
                     waitJob?.cancel()
                     ringback.stop()
                     playConnectionCue()
-                    status = text("Phone call connected")
+                    status = connectedStatus(ConnectedCall.PHONE)
                 }
                 inboundPhone -> status = text("Connecting audio…")
                 else -> {
@@ -459,7 +480,7 @@ class PorchCall(
             ringback.stop()
         } else if (mediaReady && !hasConnectedPeer && !accepted && !switchingToPhone) ringback.start()
         status = when {
-            peers.isNotEmpty() -> text(if (!mediaReady) "Connecting audio…" else if (video) "Video call connected" else "Voice call connected")
+            peers.isNotEmpty() -> if (!mediaReady) text("Connecting audio…") else connectedStatus(if (video) ConnectedCall.VIDEO else ConnectedCall.VOICE)
             accepted -> text("Connecting with %@…", name)
             phoneNumber != null -> text("Trying %@ on Porch…\nTheir phone will ring if Porch isn't answered.", name)
             else -> text("Calling %@ on Porch…", name)
@@ -477,6 +498,50 @@ class PorchCall(
         addedPeople(peers)
         if (hasConnectedPeer && mediaReady) playConnectionCue()
         checkInactivity()
+    }
+
+    /** The connected line, with how long ago the call was answered once Porch knows. The first one starts the count. */
+    private fun connectedStatus(kind: ConnectedCall): String {
+        if (connectedHere == null) connectedHere = System.currentTimeMillis()
+        connectedCall = kind
+        val line = kind.status(elapsedSeconds(), BedsideText.language(app))
+        connectedLine = line
+        // A few times a second, so the count turns over close to each real second.
+        if (clockJob == null) clockJob = scope.launch { while (!ending && !failed) { delay(250); tickClock() } }
+        return line
+    }
+
+    /** How long ago the call was answered: by the server's clock for a Porch call, including one from a phone, so the
+     * bedside, family phones and caregivers' cards agree, and reopening Porch doesn't start it over. A phone Porch
+     * dialed counts from when this device saw it connect. */
+    private fun elapsedSeconds(): Long? {
+        val session = session
+        if (session == null || onPhone) return connectedHere?.let { (System.currentTimeMillis() - it) / 1000 }
+        app.coordinator.state(session.credential)?.call?.takeIf { it.id == callID }?.answeredAt?.let { answeredAt = it }
+        val at = answeredAt ?: session.call.answeredAt ?: return null
+        val skew = serverSkew ?: return null
+        return System.currentTimeMillis() / 1000 + skew - at
+    }
+
+    /** Moves the count on, in the floating window and the notification too. The status line keeps whatever else has
+     * taken its place. */
+    private fun tickClock() {
+        val seconds = elapsedSeconds()
+        elapsed = seconds?.let(ConnectedCall::duration)
+        val since = seconds?.let { System.currentTimeMillis() - it * 1_000 }
+        // The notification counts by itself; it only needs telling again if the answer time moved.
+        if (since != null && answeredAtMillis.let { it == null || abs(it - since) > 2_000 }) {
+            answeredAtMillis = since
+            app.calls.updateService()
+        }
+        val kind = connectedCall ?: return
+        val shown = connectedLine ?: return
+        val lines = status.split("\n")
+        if (lines.first() != shown) return
+        val line = kind.status(seconds, BedsideText.language(app))
+        if (line == shown) return
+        connectedLine = line
+        status = (listOf(line) + lines.drop(1)).joinToString("\n")
     }
 
     /**
@@ -656,6 +721,8 @@ class PorchCall(
         showingPlaceholder = true
         placeholder = text("Phone call\nCamera is off")
         onPhone = true
+        // Their phone's call is a new one, counted from when it picks up.
+        connectedHere = null; connectedCall = null; elapsed = null; answeredAtMillis = null
         updateKeypadHint()
         try {
             // A caregiver approved this number when they saved it. Without a PIN, the server's own list decides. The
@@ -705,6 +772,11 @@ class PorchCall(
 
     private fun familyChanged(links: FamilyLinks) {
         val session = session ?: return
+        // The server's clock, for how long the call has been on, from this family's newest check-in.
+        links.state(session.credential)?.takeIf { it !== skewSnapshot }?.let {
+            skewSnapshot = it
+            serverSkew = it.serverTime - System.currentTimeMillis() / 1000
+        }
         // Moving to their phone ends the Porch call, which isn't this call ending.
         if (ending || switchingToPhone) return
         val state = links.state(session.credential) ?: return
@@ -762,6 +834,7 @@ class PorchCall(
     fun finish(message: String?) {
         if (ending) return
         ending = true
+        clockJob?.cancel()
         // As iOS decides it: a Porch call that ended without anyone joining, that the caller didn't hang up, and that
         // didn't go on to their phone.
         val unanswered = onUnanswered.takeIf { !endedByCaller && !hasConnectedPeer && !accepted && !onPhone && !switchingToPhone }

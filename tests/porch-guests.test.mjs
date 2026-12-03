@@ -99,13 +99,19 @@ test('ringing David in: his phone gets its own incoming call, and answering join
   assert.equal(ringing.call.callerName,'Ethan with Mom'); assert.equal(ringing.busy,true);
   assert.equal((await f.json('poll',{available:true},bedside.credential)).state.call.porchGuest.state,'ringing');
   assert.equal((await f.send('joinCall',{callID:invite.id},david.credential)).status,403,'not before he answers');
+  assert.equal(ringing.call.callAcceptedAt,undefined,'no call time while it rings');
+  const answeredAt=(await f.json('poll',{available:true},ethan.credential)).state.call.acceptedAt;
+  f.advance(20);
   await f.json('acceptCall',{callID:invite.id,available:true},david.credential);
   const join=await f.json('joinCall',{callID:invite.id},david.credential);
   const token=await new TokenVerifier(env.LIVEKIT_API_KEY,env.LIVEKIT_API_SECRET).verify(join.token);
   assert.equal(token.video.room,room); assert.equal(token.sub,ids.david);
   assert.deepEqual(token.video.canPublishSources,['microphone','camera']);
   assert.equal(token.video.canPublishData,false); assert.equal(token.roomConfig.maxParticipants,5);
-  assert.equal((await f.json('poll',{available:true},david.credential)).state.call.state,'accepted');
+  const joined=(await f.json('poll',{available:true},david.credential)).state.call;
+  assert.equal(joined.state,'accepted');
+  // His call screen counts the whole call's time, as Ethan's and Mom's do.
+  assert.equal(joined.callAcceptedAt,answeredAt); assert.ok(joined.acceptedAt>answeredAt);
   assert.equal((await f.json('poll',{available:true},ethan.credential)).state.call.porchGuest.state,'joined');
   assert.equal((await f.send('acceptCall',{callID:invite.id,available:true},david.credential)).status,409);
   // His ringing call's receipt is recorded like any other.

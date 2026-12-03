@@ -468,6 +468,10 @@ private final class CallOverlays: UIScrollView {
     private let content = AVPictureInPictureVideoCallViewController()
     private let video = VideoView()
     private let standIn = UIStackView()
+    /// Their name and how long the call has been on, along the bottom once it's connected.
+    private let caption = UIStackView()
+    private let captionName = UILabel()
+    private let captionTime = UILabel()
     private var controller: AVPictureInPictureController?
     private var track: VideoTrack?
 
@@ -490,12 +494,30 @@ private final class CallOverlays: UIScrollView {
         label.textAlignment = .center; label.numberOfLines = 2
         standIn.axis = .vertical; standIn.alignment = .center; standIn.spacing = 8
         standIn.addArrangedSubview(picture); standIn.addArrangedSubview(label)
-        for view in [video, standIn] as [UIView] { view.translatesAutoresizingMaskIntoConstraints = false; content.view.addSubview(view) }
+        captionName.text = name; captionName.isHidden = true
+        for text in [captionName, captionTime] {
+            text.textColor = .white; text.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
+            text.shadowColor = UIColor.black.withAlphaComponent(0.6); text.shadowOffset = CGSize(width: 0, height: 1)
+        }
+        captionName.lineBreakMode = .byTruncatingTail
+        captionName.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        captionTime.setContentHuggingPriority(.required, for: .horizontal)
+        caption.axis = .horizontal; caption.spacing = 8; caption.alignment = .lastBaseline
+        caption.isLayoutMarginsRelativeArrangement = true
+        caption.directionalLayoutMargins = .init(top: 14, leading: 10, bottom: 8, trailing: 10)
+        caption.backgroundColor = UIColor.black.withAlphaComponent(0.4)
+        caption.isHidden = true
+        let gap = UIView()
+        gap.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        [captionName, gap, captionTime].forEach(caption.addArrangedSubview)
+        for view in [video, standIn, caption] as [UIView] { view.translatesAutoresizingMaskIntoConstraints = false; content.view.addSubview(view) }
         NSLayoutConstraint.activate([
             video.leadingAnchor.constraint(equalTo: content.view.leadingAnchor), video.trailingAnchor.constraint(equalTo: content.view.trailingAnchor),
             video.topAnchor.constraint(equalTo: content.view.topAnchor), video.bottomAnchor.constraint(equalTo: content.view.bottomAnchor),
             standIn.centerXAnchor.constraint(equalTo: content.view.centerXAnchor), standIn.centerYAnchor.constraint(equalTo: content.view.centerYAnchor),
             standIn.widthAnchor.constraint(lessThanOrEqualTo: content.view.widthAnchor, constant: -16),
+            caption.leadingAnchor.constraint(equalTo: content.view.leadingAnchor), caption.trailingAnchor.constraint(equalTo: content.view.trailingAnchor),
+            caption.bottomAnchor.constraint(equalTo: content.view.bottomAnchor),
         ])
         // The bedside stands sideways, so its picture is wide until a frame says otherwise.
         content.preferredContentSize = CGSize(width: 1280, height: 720)
@@ -513,7 +535,16 @@ private final class CallOverlays: UIScrollView {
         guard controller != nil else { return }
         if self.track !== track { self.track = track; video.track = track }
         standIn.isHidden = track != nil
+        // Over their video the caption names them; without it, the stand-in already does.
+        captionName.isHidden = track == nil
         fitToVideo()
+    }
+
+    /// How long the call has been on, such as "4:12", once it's connected. Nil hides it.
+    func showTime(_ text: String?) {
+        guard controller != nil, captionTime.text != text else { return }
+        captionTime.text = text
+        caption.isHidden = text == nil
     }
 
     /// The call is over or no longer has video: the window closes and won't open again.
@@ -600,6 +631,15 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
     /// Someone who left while the call went on, such as Ethan leaving Mom and David talking.
     private var leftNotice: String?
     private var leftNoticeTask: Task<Void, Never>?
+    /// Once the call is connected, the status's first line counts how long ago it was answered: "Video call · 4:12".
+    private var connectedCall: ConnectedCall?
+    /// That line as last shown. The count moves it on only while nothing else, such as Reconnecting…, has taken its place.
+    private var connectedLine: String?
+    /// When a Porch call was answered, in server time, so every screen on it shows the same time.
+    private var answeredAt: TimeInterval?
+    /// When this device saw a call connect that no server answered: a phone Porch dialed, or a legacy room.
+    private var connectedHere: Date?
+    private var clockTask: Task<Void, Never>?
     /// Runs after the screen closes when the other person never answered (declined, timed out
     /// or unreachable) and the caller didn't hang up first. Family phones offer voicemail here, and
     /// the bedside records a message. A call that rang through to a regular phone never does:
@@ -704,7 +744,8 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         title.numberOfLines = 0
         title.adjustsFontForContentSizeCategory = true
         statusLabel.text = BedsideText.string("Connecting…")
-        statusLabel.font = PorchStyle.systemFont(17)
+        // Even digits, so the call's time doesn't jiggle as it counts.
+        statusLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedDigitSystemFont(ofSize: 17, weight: .regular))
         statusLabel.textColor = PorchStyle.nightText
         statusLabel.textAlignment = .center
         statusLabel.numberOfLines = 0
@@ -760,6 +801,11 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--preview-outgoing-call") {
             statusLabel.text = BedsideText.string("Calling %@ on Porch…", contact.name)
+            // With `--preview-connected-call`: four minutes in, the time counting on.
+            if ProcessInfo.processInfo.arguments.contains("--preview-connected-call") {
+                connectedHere = Date(timeIntervalSinceNow: -252)
+                statusLabel.text = connectedStatus(call.mode == .voice ? .voice : .video)
+            }
             return // Static preview: never request media access or connect a call.
         }
         #endif
@@ -916,7 +962,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
             if status == "hangup" { finishPhoneCall(); return }
             if status == "active" {
                 hasConnectedPeer = true; waitTask?.cancel(); ringback.stop(); playConnectionCue()
-                statusLabel.text = BedsideText.string("Phone call connected")
+                statusLabel.text = connectedStatus(.phone)
             } else { statusLabel.text = BedsideText.string("Connecting audio…") }
             return
         }
@@ -928,7 +974,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
                 waitTask?.cancel()
                 ringback.stop()
                 playConnectionCue()
-                statusLabel.text = BedsideText.string("Phone call connected")
+                statusLabel.text = connectedStatus(.phone)
             } else {
                 if mediaReady && !hasConnectedPeer { ringback.start() }
                 statusLabel.text = hasConnectedPeer ? BedsideText.string("Reconnecting phone call…") : BedsideText.string("Calling %@'s phone…", contact.name)
@@ -939,7 +985,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         else if mediaReady && !hasConnectedPeer && !isSwitchingToPhone && !familyAccepted { ringback.start() }
         statusLabel.text = peers.isEmpty
             ? BedsideText.string("Waiting for %@…", contact.name)
-            : BedsideText.string(mediaReady ? (call.mode == .voice ? "Voice call connected" : "Video call connected") : "Connecting audio…")
+            : mediaReady ? connectedStatus(call.mode == .voice ? .voice : .video) : BedsideText.string("Connecting audio…")
         if peers.isEmpty, familySession != nil { statusLabel.text = familyAccepted ? BedsideText.string("Connecting with %@…", contact.name) : BedsideText.string("Calling %@ on Porch…", contact.name) }
         if peers.isEmpty, contact.phoneNumber != nil, !familyAccepted {
             statusLabel.text = BedsideText.string("Trying %@ on Porch…\nTheir phone will ring if Porch isn't answered.", contact.name)
@@ -968,6 +1014,49 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
             }
         }
         if hasConnectedPeer && mediaReady { playConnectionCue() }
+    }
+
+    /// The connected line, with how long ago the call was answered once Porch knows. The first one starts the count.
+    private func connectedStatus(_ kind: ConnectedCall) -> String {
+        if connectedHere == nil { connectedHere = Date() }
+        connectedCall = kind
+        let line = kind.status(seconds: elapsedSeconds(), in: BedsideText.language)
+        connectedLine = line
+        if clockTask == nil {
+            clockTask = Task { [weak self] in
+                // A few times a second, so the count turns over close to each real second.
+                while !Task.isCancelled {
+                    do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
+                    guard let self, !self.isEnding, !self.hasFailed else { return }
+                    self.tickClock()
+                }
+            }
+        }
+        return line
+    }
+
+    /// How long ago the call was answered: by the server's clock for a Porch call, including one from a phone, so the
+    /// bedside, family phones and caregivers' cards agree, and reopening Porch doesn't start it over. A call no server
+    /// answered counts from when this device saw it connect.
+    private func elapsedSeconds() -> TimeInterval? {
+        guard let session = familySession else { return connectedHere.map { Date().timeIntervalSince($0) } }
+        let link = FamilyCoordinator.shared.link(for: session.credential)
+        if let call = link?.state?.call, call.id == session.call.id, let at = call.answeredAt { answeredAt = at }
+        guard let at = answeredAt ?? session.call.answeredAt, let now = link?.serverNow() else { return nil }
+        return now - at
+    }
+
+    /// Moves the count on, in the floating window too. The status line keeps whatever else has taken its place.
+    private func tickClock() {
+        let seconds = elapsedSeconds()
+        pictureInPicture?.showTime(seconds.map(BedsideCall.duration))
+        guard let kind = connectedCall, let shown = connectedLine, var lines = statusLabel.text?.components(separatedBy: "\n"),
+              lines.first == shown else { return }
+        let line = kind.status(seconds: seconds, in: BedsideText.language)
+        guard line != shown else { return }
+        lines[0] = line
+        connectedLine = line
+        statusLabel.text = lines.joined(separator: "\n")
     }
 
     private func playConnectionCue() {
@@ -1159,6 +1248,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         fallbackTask?.cancel()
         waitTask?.cancel()
         inactivityTask?.cancel()
+        clockTask?.cancel()
         controlTask?.cancel()
         setControlsEnabled(false)
         endButton.isEnabled = false
@@ -1431,6 +1521,8 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         personPhoto.isHidden = false
         placeholder.text = BedsideText.string("Phone call\nCamera is off")
         isPhoneCall = true
+        // Their phone's call is a new one, counted from when it picks up.
+        connectedHere = nil; answeredAt = nil; connectedCall = nil
         pictureInPicture?.end()
         if viewIfLoaded?.window != nil { ScreenAwake.callShown(self, voice: true) }
         updateKeypadHint()
