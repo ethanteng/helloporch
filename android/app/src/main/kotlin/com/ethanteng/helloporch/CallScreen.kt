@@ -124,7 +124,8 @@ fun CallScreen(app: PorchApplication, call: PorchCall) = LargeType {
             Column(Modifier.fillMaxWidth().padding(end = if (call.localTrack != null) selfWidth + 16.dp else 0.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(call.name, color = CallColors.text, fontSize = 40.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                Text(call.status, color = CallColors.text, fontSize = 17.sp, textAlign = TextAlign.Center)
+                // Even digits, so the call's time doesn't jiggle as it counts.
+                Text(call.status, color = CallColors.text, fontSize = 17.sp, textAlign = TextAlign.Center, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                 // Who this phone is ringing in or dialing, and how it went.
                 call.guests?.status?.let { Text(it, color = CallColors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
                 call.guests?.phoneStatus?.let { Text(it, color = CallColors.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
@@ -206,12 +207,25 @@ private fun selfViewWidth(width: Dp, height: Dp, wide: Boolean): Dp {
 @Composable
 fun FloatingCall(call: PorchCall) {
     val first = call.tiles.firstOrNull()
+    val name = first?.name?.takeIf { it.isNotEmpty() } ?: call.name
+    val digits = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
     Box(Modifier.fillMaxSize().background(CallColors.night), contentAlignment = Alignment.Center) {
-        if (first?.track != null) VideoTrackView(call.room, first.track, Modifier.fillMaxSize())
+        if (first?.track != null) {
+            VideoTrackView(call.room, first.track, Modifier.fillMaxSize())
+            // Their name and how long the call has been on, along the bottom, as on an iPhone.
+            call.elapsed?.let { time ->
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.4f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(time, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = digits)
+                }
+            }
+        }
         else Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Photo(call.photo, Modifier.size(56.dp))
-            Text(first?.name?.takeIf { it.isNotEmpty() } ?: call.name, color = CallColors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            Text(name, color = CallColors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            call.elapsed?.let { Text(it, color = CallColors.text, fontSize = 15.sp, maxLines = 1, style = digits) }
         }
     }
 }

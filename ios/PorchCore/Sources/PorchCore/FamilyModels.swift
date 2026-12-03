@@ -116,6 +116,10 @@ public struct FamilyCallRecord: Codable, Equatable, Identifiable {
     public let translation: FamilyCallTranslation?
     /// The family member on the call can turn translation on: the bedside's app can show it.
     public let translationAvailable: Bool?
+    /// Someone rung in: when the call they joined was answered, so their timer shows the whole call's time.
+    public let callAcceptedAt: TimeInterval?
+    /// When the call was answered, in server time, which its call screens count from.
+    public var answeredAt: TimeInterval? { callAcceptedAt ?? acceptedAt }
 }
 /// Live translation on a call with the bedside: on or off, and the language the bedside hears.
 public struct FamilyCallTranslation: Codable, Equatable {

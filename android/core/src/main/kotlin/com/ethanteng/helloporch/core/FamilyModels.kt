@@ -79,7 +79,12 @@ data class FamilyCallRecord(
     val translation: FamilyCallTranslation? = null,
     /** The family member on the call can turn translation on: the bedside's app can show it. */
     val translationAvailable: Boolean? = null,
-)
+    /** Someone rung in: when the call they joined was answered, so their timer shows the whole call's time. */
+    val callAcceptedAt: Long? = null,
+) {
+    /** When the call was answered, in server time, which its call screens count from. */
+    val answeredAt: Long? get() = callAcceptedAt ?: acceptedAt
+}
 
 /** Live translation on a call with the bedside (`lib/family/translation.ts`): on or off, and the language the bedside
  * hears, a [BedsideLanguage] code. `by` last turned it on or off, or changed the language. */
@@ -144,10 +149,7 @@ data class BedsideCall(val id: String, val title: String, val kind: String, val 
     fun status(now: Long): String {
         if (state != "accepted") return if (kind == "dropIn") "Dropping in" else "Ringing"
         val since = acceptedAt ?: return "On a call"
-        val seconds = (now - since).coerceAtLeast(0)
-        val clock = if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
-            else "%d:%02d".format(seconds / 60, seconds % 60)
-        return "On a call · $clock"
+        return "On a call · ${ConnectedCall.duration(now - since)}"
     }
 }
 

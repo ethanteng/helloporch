@@ -35,7 +35,10 @@ export function guestCall(house: Household, call: Call, guest: PorchGuest) {
   const live = call.state === "accepted" || (guest.group === true && call.state === "pending");
   const state = guest.state === "ringing" && live ? "pending" : guest.state === "joined" && live ? "accepted" : "ended";
   return { id: guest.id, from: guest.addedBy, to: guest.memberID, mode: call.mode, kind: "call", state, createdAt: guest.invitedAt,
-    ...(guest.joinedAt ? { acceptedAt: guest.joinedAt } : {}), expiresAt: guest.state === "ringing" ? guest.ringUntil : call.expiresAt,
+    ...(guest.joinedAt ? { acceptedAt: guest.joinedAt } : {}),
+    // Call screens count from when the call itself was answered, so theirs shows the same time as everyone else's.
+    ...(state === "accepted" && call.acceptedAt !== undefined ? { callAcceptedAt: call.acceptedAt } : {}),
+    expiresAt: guest.state === "ringing" ? guest.ringUntil : call.expiresAt,
     ...(state === "ended" ? { reason: guest.state === "missed" ? "The call timed out." : "Call ended." } : {}),
     guest: true, source: "porch", callerName: guestCallerName(house, call, guest) };
 }

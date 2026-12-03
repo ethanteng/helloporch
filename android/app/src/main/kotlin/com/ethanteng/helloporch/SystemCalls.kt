@@ -335,8 +335,9 @@ object CallNotifications {
         return builder.setFullScreenIntent(open, true).build().apply { flags = flags or Notification.FLAG_INSISTENT }
     }
 
-    /** A call going on while Porch isn't in front, with Hang up. Tapping it opens Porch's call screen. */
-    fun ongoing(context: Context, name: String): Notification {
+    /** A call going on while Porch isn't in front, with Hang up. Tapping it opens Porch's call screen. Once the call
+     * was answered, `answeredAt` (`currentTimeMillis`), Android counts how long it has been on, as the call screen does. */
+    fun ongoing(context: Context, name: String, answeredAt: Long? = null): Notification {
         val person = Person.Builder().setName(name).setImportant(true).build()
         val hangUp = hangUp(context)
         return NotificationCompat.Builder(context, ONGOING_CHANNEL)
@@ -347,6 +348,7 @@ object CallNotifications {
             .setOngoing(true)
             .setContentIntent(activity(context, ACTION_INCOMING, "", 4))
             .setStyle(NotificationCompat.CallStyle.forOngoingCall(person, hangUp))
+            .apply { if (answeredAt != null) setWhen(answeredAt).setShowWhen(true).setUsesChronometer(true) }
             .build()
     }
 
