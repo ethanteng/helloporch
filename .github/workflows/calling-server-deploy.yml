@@ -3,7 +3,8 @@ name: Deploy calling server
 on:
   push:
     branches: [main]
-    paths: ['app/api/**', 'lib/**', 'scripts/verify-calling-deployment.mjs', 'package*.json', 'next.config.ts', 'tsconfig.json', '.vercelignore', '.github/workflows/calling-server-deploy.yml']
+    # The calling server also serves the admin page, so its pages, Proxy and client instrumentation deploy it too.
+    paths: ['app/api/**', 'app/(admin)/**', 'lib/**', 'proxy.ts', 'instrumentation-client.ts', 'scripts/verify-calling-deployment.mjs', 'package*.json', 'next.config.ts', 'tsconfig.json', '.vercelignore', '.github/workflows/calling-server-deploy.yml']
   workflow_dispatch:
   workflow_call:
     secrets:
