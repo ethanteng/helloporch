@@ -23,6 +23,7 @@ import com.ethanteng.helloporch.core.FamilyCallSession
 import com.ethanteng.helloporch.core.FamilyLinks
 import com.ethanteng.helloporch.core.FamilyPerson
 import com.ethanteng.helloporch.core.FamilyServiceException
+import com.ethanteng.helloporch.core.FamilySnapshot
 import com.ethanteng.helloporch.core.KeypadAction
 import com.ethanteng.helloporch.core.LiveKitAddress
 import com.ethanteng.helloporch.core.NativeCall
@@ -139,6 +140,9 @@ class PorchCall(
     private var answeredAt: Long? = null
     /** The server's clock less this device's, in seconds, from the latest check-in. */
     private var serverSkew: Long? = null
+    /** The check-in [serverSkew] was read from. Another family's check-in publishes this one again unchanged, and its
+     * server time is only as fresh as when it arrived, so only a new one moves the clock. */
+    private var skewSnapshot: FamilySnapshot? = null
     /** When this device saw a call connect that no server answered, a phone Porch dialed, by `currentTimeMillis`. */
     private var connectedHere: Long? = null
     private var clockJob: Job? = null
@@ -768,8 +772,11 @@ class PorchCall(
 
     private fun familyChanged(links: FamilyLinks) {
         val session = session ?: return
-        // The server's clock, for how long the call has been on.
-        links.state(session.credential)?.let { serverSkew = it.serverTime - System.currentTimeMillis() / 1000 }
+        // The server's clock, for how long the call has been on, from this family's newest check-in.
+        links.state(session.credential)?.takeIf { it !== skewSnapshot }?.let {
+            skewSnapshot = it
+            serverSkew = it.serverTime - System.currentTimeMillis() / 1000
+        }
         // Moving to their phone ends the Porch call, which isn't this call ending.
         if (ending || switchingToPhone) return
         val state = links.state(session.credential) ?: return
