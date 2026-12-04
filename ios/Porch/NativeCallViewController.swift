@@ -774,8 +774,9 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
 
         keypadHint.textAlignment = .center
         updateKeypadHint()
-        // Family on a Porch call with the bedside can ring in another family member, and caregivers can add a phone.
-        if let session = familySession, session.credential.role == .family, session.call.source != "phone" {
+        // Family on a Porch call with the bedside can ring in another family member, and caregivers can add a phone. A call
+        // forwarded while the bedside is away has no bedside on it, so nobody is added and there's nothing to translate.
+        if let session = familySession, session.credential.role == .family, session.call.source != "phone", session.call.forwarded == nil {
             guests = CallGuestControls(host: self, credential: session.credential, callID: session.call.id, room: { [weak self] in self?.room }) {
                 let state = FamilyCoordinator.shared.state(for: session.credential)
                 return .init(call: state?.call?.id == session.call.id ? state?.call : nil, canAddPhone: state?.canAddPhoneGuests == true, family: state?.family ?? [])
@@ -783,7 +784,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         }
         // On a Porch call between family and the bedside, the family member turns translation on when they need it,
         // and the bedside shows what the translator says to it.
-        if let session = familySession, session.call.source != "phone", session.call.guest != true {
+        if let session = familySession, session.call.source != "phone", session.call.guest != true, session.call.forwarded == nil {
             translation = CallTranslation(bedside: session.credential.role == .bedside, credential: session.credential, callID: session.call.id,
                                           peerName: contact.name, room: { [weak self] in self?.room }) {
                 FamilyCoordinator.shared.state(for: session.credential)?.call.flatMap { $0.id == session.call.id ? $0 : nil }
@@ -987,6 +988,10 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
             ? BedsideText.string("Waiting for %@…", contact.name)
             : mediaReady ? connectedStatus(call.mode == .voice ? .voice : .video) : BedsideText.string("Connecting audio…")
         if peers.isEmpty, familySession != nil { statusLabel.text = familyAccepted ? BedsideText.string("Connecting with %@…", contact.name) : BedsideText.string("Calling %@ on Porch…", contact.name) }
+        // While the bedside is away, its calls ring the family member taking them. Family phones are in English.
+        if peers.isEmpty, let forwarded = familySession?.call.forwarded {
+            statusLabel.text = familyAccepted ? "Connecting with \(forwarded.to)…" : "Calling \(forwarded.to) for \(forwarded.bedside)…"
+        }
         if peers.isEmpty, contact.phoneNumber != nil, !familyAccepted {
             statusLabel.text = BedsideText.string("Trying %@ on Porch…\nTheir phone will ring if Porch isn't answered.", contact.name)
         }
@@ -1008,7 +1013,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
                 let current = FamilyCoordinator.shared.state(for: session.credential)?.call.flatMap { $0.id == session.call.id ? $0 : nil }
                 let lines = CallPeople.bedsideLines(peers, call: current) + (leftNotice.map { [$0] } ?? [])
                 if !lines.isEmpty { statusLabel.text = ([statusLabel.text ?? ""] + lines).joined(separator: "\n") }
-            } else if !peers.isEmpty, !peers.contains(where: { $0.identity?.stringValue == session.peerID }) {
+            } else if session.call.forwarded == nil, !peers.isEmpty, !peers.contains(where: { $0.identity?.stringValue == session.peerID }) {
                 statusLabel.text = "\(contact.name) left the call."
                 if !peers.contains(where: { $0.kind != .sip }) { placeholder.text = "Phone call" }
             }
@@ -1253,7 +1258,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         setControlsEnabled(false)
         endButton.isEnabled = false
         // The message screen comes next, so don't say the call is returning to the clock.
-        statusLabel.text = unanswered != nil ? BedsideText.string("%@ didn't answer.", contact.name) : BedsideText.string(message ?? "Ending call…")
+        statusLabel.text = unanswered != nil ? BedsideText.string("%@ didn't answer.", familySession?.call.forwarded?.to ?? contact.name) : BedsideText.string(message ?? "Ending call…")
         // Disconnecting stops the call's sound, which is what keeps Porch running in the background. Telling the server
         // and any phone that the call is over comes after, so it asks for the time.
         if cleanupBackgroundTask == .invalid {

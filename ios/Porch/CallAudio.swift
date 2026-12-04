@@ -200,7 +200,8 @@ import PorchCore
         var texts: [String] = []
         /// A text's words, read with its ID: they can be longer than an announcement.
         var words: [(String, String)] = []
-        if state.dropInEnabled {
+        // Nothing drops in while the bedside is away: its calls ring a family member instead.
+        if state.dropInEnabled && state.away == nil {
             // While every call drops in, anyone in the family can, either way.
             let everyone = state.everyCall != nil
             for person in state.people where person.role == .family {

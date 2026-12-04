@@ -31,6 +31,21 @@ final class ContractFixtureTests: XCTestCase {
         // An answered call has no time limit: Number.MAX_SAFE_INTEGER.
         let answered = try decode(FamilySnapshot.self, try fixture("family-answered-call")["state"])
         XCTAssertEqual(answered.call?.state, "accepted"); XCTAssertEqual(answered.call?.expiresAt, 9007199254740991)
+        XCTAssertNil(family.away); XCTAssertNil(answered.call?.forwarded)
+    }
+
+    /// Lee's phone rings with Ethan's video call to Mom, who is away until a day later: calls ring Lee instead.
+    func testForwardedCallWhileAwayDecodes() throws {
+        let lee = try decode(FamilySnapshot.self, try fixture("family-forwarded-call")["state"])
+        XCTAssertEqual(lee.away, FamilyAway(toID: lee.me.id, to: "Lee", until: 1_800_087_000, by: "Ethan", at: 1_800_000_600))
+        XCTAssertNil(lee.away?.atBedside)
+        let call = try XCTUnwrap(lee.call)
+        XCTAssertEqual(call.forwarded, FamilyCallForward(bedside: "Mom", to: "Lee"))
+        XCTAssertEqual(call.to, lee.me.id); XCTAssertEqual(call.kind, "call"); XCTAssertEqual(call.source, "porch")
+        XCTAssertEqual(call.callerName, "Ethan"); XCTAssertEqual(call.systemCallerName, "Ethan for Mom")
+        // Drop-ins are off while away.
+        XCTAssertFalse(lee.dropInEnabled); XCTAssertFalse(lee.canDropIn(.voice)); XCTAssertFalse(lee.canDropIn(.video))
+        XCTAssertEqual(AwayText.status(try XCTUnwrap(lee.away), me: lee.me.id), "Calls ring you")
     }
 
     func testCaregiverStateAndErrorsDecode() throws {

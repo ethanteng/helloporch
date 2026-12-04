@@ -179,7 +179,9 @@ public enum BedsideLanguage: String, Codable, CaseIterable {
         "The sound couldn't play. Tap Answer to connect.": "无法播放提示音，请按接听以接通。",
         "Allow microphone access in iPad Settings → Privacy & Security → Microphone to make calls.": "请照护者在 iPad「设置」→「隐私与安全性」→「麦克风」中允许 Porch 使用麦克风。",
         "Allow camera access in iPad Settings → Privacy & Security → Camera, or choose Voice in this person's setup.": "请照护者在 iPad 设置中允许 Porch 使用相机，或改用语音通话。",
-        "A family member": "家人"
+        "A family member": "家人",
+        // Away: the clock while calls ring a family member instead.
+        "Calls go to %@": "来电转给%@", "Until %@": "到%@为止"
     ]
 
     private static let cantoneseStrings: [String: String] = [
@@ -256,7 +258,9 @@ public enum BedsideLanguage: String, Codable, CaseIterable {
         "The sound couldn't play. Tap Answer to connect.": "播唔到提示聲，請按接聽嚟接通。",
         "Allow microphone access in iPad Settings → Privacy & Security → Microphone to make calls.": "請照顧者喺 iPad「設定」→「私隱與保安」→「咪高峰」入面允許 Porch 使用咪高峰。",
         "Allow camera access in iPad Settings → Privacy & Security → Camera, or choose Voice in this person's setup.": "請照顧者喺 iPad 設定入面允許 Porch 使用相機，或者改用語音通話。",
-        "A family member": "屋企人"
+        "A family member": "屋企人",
+        // Away: the clock while calls ring a family member instead.
+        "Calls go to %@": "來電轉畀%@", "Until %@": "到%@為止"
     ]
 
     private static let spanishStrings: [String: String] = [
@@ -333,7 +337,9 @@ public enum BedsideLanguage: String, Codable, CaseIterable {
         "The sound couldn't play. Tap Answer to connect.": "No se pudo reproducir el aviso. Toque Contestar para conectar.",
         "Allow microphone access in iPad Settings → Privacy & Security → Microphone to make calls.": "Pida a su cuidador que permita el acceso al micrófono en Ajustes del iPad → Privacidad y seguridad → Micrófono.",
         "Allow camera access in iPad Settings → Privacy & Security → Camera, or choose Voice in this person's setup.": "Pida a su cuidador que permita el acceso a la cámara en los ajustes del iPad o que elija una llamada de voz.",
-        "A family member": "Un familiar"
+        "A family member": "Un familiar",
+        // Away: the clock while calls ring a family member instead.
+        "Calls go to %@": "Las llamadas van a %@", "Until %@": "Hasta %@"
     ]
 
     private static let tagalogStrings: [String: String] = [
@@ -410,7 +416,9 @@ public enum BedsideLanguage: String, Codable, CaseIterable {
         "The sound couldn't play. Tap Answer to connect.": "Hindi ma-play ang tunog. I-tap ang Sagutin para kumonekta.",
         "Allow microphone access in iPad Settings → Privacy & Security → Microphone to make calls.": "Ipakisuyo sa tagapag-alaga na payagan ang mikropono sa Settings ng iPad → Privacy & Security → Microphone.",
         "Allow camera access in iPad Settings → Privacy & Security → Camera, or choose Voice in this person's setup.": "Ipakisuyo sa tagapag-alaga na payagan ang kamera sa Settings ng iPad, o piliin ang voice call para sa taong ito.",
-        "A family member": "Kapamilya"
+        "A family member": "Kapamilya",
+        // Away: the clock while calls ring a family member instead.
+        "Calls go to %@": "Napupunta kay %@ ang mga tawag", "Until %@": "Hanggang %@"
     ]
 
     private static let koreanStrings: [String: String] = [
@@ -487,7 +495,9 @@ public enum BedsideLanguage: String, Codable, CaseIterable {
         "The sound couldn't play. Tap Answer to connect.": "안내 소리를 재생할 수 없어요. 받기를 눌러 연결하세요.",
         "Allow microphone access in iPad Settings → Privacy & Security → Microphone to make calls.": "보호자에게 iPad 설정 → 개인정보 보호 및 보안 → 마이크에서 Porch를 허용해 달라고 하세요.",
         "Allow camera access in iPad Settings → Privacy & Security → Camera, or choose Voice in this person's setup.": "보호자에게 iPad 설정에서 카메라 사용을 허용하거나 음성 통화로 바꿔 달라고 하세요.",
-        "A family member": "가족"
+        "A family member": "가족",
+        // Away: the clock while calls ring a family member instead.
+        "Calls go to %@": "전화는 %@에게 연결돼요", "Until %@": "%@까지"
     ]
 
     private static let hebrewStrings: [String: String] = [
@@ -564,7 +574,9 @@ public enum BedsideLanguage: String, Codable, CaseIterable {
         "The sound couldn't play. Tap Answer to connect.": "לא הצלחנו להשמיע את ההודעה. כדי להתחבר, לחצו על \"לענות\".",
         "Allow microphone access in iPad Settings → Privacy & Security → Microphone to make calls.": "כדי להתקשר, אשרו גישה למיקרופון בהגדרות ה-iPad ← פרטיות ואבטחה ← מיקרופון.",
         "Allow camera access in iPad Settings → Privacy & Security → Camera, or choose Voice in this person's setup.": "אשרו גישה למצלמה בהגדרות ה-iPad ← פרטיות ואבטחה ← מצלמה, או בחרו שיחה קולית בהגדרות של איש הקשר.",
-        "A family member": "מישהו מהמשפחה"
+        "A family member": "מישהו מהמשפחה",
+        // Away: the clock while calls ring a family member instead.
+        "Calls go to %@": "השיחות מועברות אל %@", "Until %@": "עד %@"
     ]
 
     private static let traditionalStrings: [String: String] = [
@@ -641,6 +653,8 @@ public enum BedsideLanguage: String, Codable, CaseIterable {
         "%@ is dropping in with audio. Connecting in five seconds.": "%@要和您語音通話，五秒後接通。",
         "The sound couldn't play. Tap Answer to connect.": "無法播放提示音，請按接聽以接通。",
         "Allow microphone access in iPad Settings → Privacy & Security → Microphone to make calls.": "請照顧者在 iPad「設定」→「隱私權與安全性」→「麥克風」中允許 Porch 使用麥克風。",
-        "Allow camera access in iPad Settings → Privacy & Security → Camera, or choose Voice in this person's setup.": "請照顧者在 iPad 設定中允許 Porch 使用相機，或改用語音通話。"
+        "Allow camera access in iPad Settings → Privacy & Security → Camera, or choose Voice in this person's setup.": "請照顧者在 iPad 設定中允許 Porch 使用相機，或改用語音通話。",
+        // Away: the clock while calls ring a family member instead.
+        "Calls go to %@": "來電轉給%@", "Until %@": "到%@為止"
     ]
 }

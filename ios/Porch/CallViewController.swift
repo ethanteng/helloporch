@@ -50,6 +50,14 @@ final class CallViewController: UIViewController {
     private let dateLabel = UILabel()
     private let statusLabel = UILabel()
     private var statusTimer: Timer?
+    /// While the bedside is away: where its calls go, and until when. Unlike `statusLabel`, which pausing and coming back
+    /// clear, it stays until Away ends.
+    private let awayView = UIStackView()
+    private let awayPill = UIView()
+    private let awayLine = UILabel()
+    private let awayUntil = UILabel()
+    /// What the Away lines say now, so a check-in that changes nothing doesn't refit the clock.
+    private var displayedAway: [String] = []
     private let caregiver = UIButton(type: .system)
     private let callButton = PorchStyle.systemButton("Call someone", symbol: "phone.fill")
     /// A quiet notice when family messages are waiting; tapping it plays them.
@@ -129,6 +137,20 @@ final class CallViewController: UIViewController {
         }
         timeLabel.accessibilityTraits.insert(.updatesFrequently)
         [contextLabel, weekdayLabel, timeLabel, dateLabel].forEach { clock.addArrangedSubview($0) }
+        awayLine.numberOfLines = 0; awayLine.textAlignment = .center
+        awayUntil.numberOfLines = 0; awayUntil.textAlignment = .center
+        awayLine.translatesAutoresizingMaskIntoConstraints = false
+        awayPill.addSubview(awayLine)
+        NSLayoutConstraint.activate([
+            awayLine.leadingAnchor.constraint(equalTo: awayPill.leadingAnchor, constant: 24), awayLine.trailingAnchor.constraint(equalTo: awayPill.trailingAnchor, constant: -24),
+            awayLine.topAnchor.constraint(equalTo: awayPill.topAnchor, constant: 10), awayLine.bottomAnchor.constraint(equalTo: awayPill.bottomAnchor, constant: -10),
+        ])
+        awayView.axis = .vertical; awayView.alignment = .center; awayView.spacing = 6
+        [awayPill, awayUntil].forEach { awayView.addArrangedSubview($0) }
+        awayView.isHidden = true
+        awayView.isAccessibilityElement = true
+        awayView.accessibilityIdentifier = "clock.away"
+        clock.addArrangedSubview(awayView)
         phoneKeypadStatus.font = PorchStyle.systemFont(16)
         phoneKeypadStatus.textColor = PorchStyle.nightSecondary
         phoneKeypadStatus.textAlignment = .center
@@ -233,6 +255,7 @@ final class CallViewController: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(resetClock), name: NSLocale.currentLocaleDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateDisplay), name: .porchBedsideDisplayChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reloadSlots), name: .porchFamilyChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateAway), name: .porchFamilyChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(restyleDisplay), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateMessages), name: .porchMessagesReady, object: nil)
         BedsideMessages.shared.start()
@@ -349,13 +372,22 @@ final class CallViewController: UIViewController {
         // Fit the clock to the iPad, rather than capping it at phone-sized text.
         // Reserve the bottom area for calling and allow long localized dates to fit.
         let width = max(200, size.width - 64)
-        let height = max(80, size.height - callHeight.constant - 132 - clockTop.constant + 16)
+        var height = max(80, size.height - callHeight.constant - 132 - clockTop.constant + 16)
+        // Where calls go while away sits under the date, so the clock makes room for it.
+        let lineSize = min(34, max(22, height * 0.05)), untilSize = min(28, max(18, height * 0.04))
+        awayPill.layer.cornerRadius = (lineSize * 1.2 + 20) / 2
+        if !awayView.isHidden {
+            height = max(80, height - (lineSize * 1.3 + 26 + (awayUntil.isHidden ? 0 : untilSize * 1.3) + min(24, height * 0.025)))
+        }
         clock.spacing = min(24, height * 0.025)
         contextLabel.font = PorchStyle.systemFont(max(18, min(32, height * 0.07)), weight: .semibold)
         weekdayLabel.font = .systemFont(ofSize: min(width * 0.075, height * 0.13), weight: .medium)
         dateLabel.font = .systemFont(ofSize: min(width * 0.061, height * 0.11))
         clockFont = .monospacedDigitSystemFont(ofSize: min(width * 0.43, height * 0.48), weight: .medium)
         timeLabel.font = clockFont
+        awayLine.font = PorchStyle.systemFont(lineSize, weight: .semibold)
+        awayUntil.font = PorchStyle.systemFont(untilSize)
+        displayedAway = []
         updateClock()
     }
 
@@ -366,6 +398,7 @@ final class CallViewController: UIViewController {
         guard isViewLoaded, presentedViewController == nil else { return }
         updateDisplay()
         displayStatus(nil)
+        updateAway()
         refreshCallButton()
         resetClock()
         if clockTimer == nil {
@@ -439,7 +472,8 @@ final class CallViewController: UIViewController {
                 statusLabel.textColor = palette.controlForeground
                 statusLabel.backgroundColor = config.baseBackgroundColor
                 statusLabel.layer.cornerRadius = 10; statusLabel.clipsToBounds = true
-                appliedDisplayStyle = style
+                awayPill.backgroundColor = config.baseBackgroundColor
+                appliedDisplayStyle = style; displayedAway = []
             }
             contextLabel.text = "\(BedsideText.string(scene.period.rawValue)) · \(BedsideText.string(scene.season.rawValue))"
             // Switch the complete contrast treatment at a schedule boundary;
@@ -458,6 +492,8 @@ final class CallViewController: UIViewController {
             messagesButton.configuration?.baseBackgroundColor = PorchStyle.nightSurface
             messagesButton.configuration?.baseForegroundColor = PorchStyle.nightText
             statusLabel.textColor = PorchStyle.nightSecondary; statusLabel.backgroundColor = .clear
+            awayPill.backgroundColor = PorchStyle.honey.withAlphaComponent(0.12)
+            displayedAway = []
         }
         let time = timeFormatter.string(from: now).replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
         let text = NSMutableAttributedString(string: time, attributes: [.font: clockFont, .foregroundColor: clockColor])
@@ -469,6 +505,44 @@ final class CallViewController: UIViewController {
         timeLabel.attributedText = text
         weekdayLabel.text = weekdayFormatter.string(from: now)
         dateLabel.text = dateFormatter.string(from: now)
+        // On the day Away ends, its weekday gives way to just the time.
+        updateAway()
+    }
+
+    /// Where calls go while the bedside is away, in its language, and until when if Away ends by itself.
+    @objc private func updateAway() {
+        guard isViewLoaded else { return }
+        let language = BedsideText.language
+        let lines = FamilyCoordinator.shared.state.flatMap { state in state.me.role == .bedside ? state.away : nil }
+            .map { AwayText.bedsideLines($0, language: language) } ?? []
+        guard lines != displayedAway else { return }
+        let shown = !awayView.isHidden, ending = !awayUntil.isHidden
+        displayedAway = lines
+        let dynamic = appliedDisplayStyle == 1 || appliedDisplayStyle == 2
+        let palette = dynamic ? BedsideScenePalette(scene: sceneView.scene) : nil
+        let lineColor = palette?.controlForeground ?? PorchStyle.honey
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.baseWritingDirection = language.isRightToLeft ? .rightToLeft : .natural
+        if let first = lines.first {
+            let font = awayLine.font ?? PorchStyle.systemFont(28, weight: .semibold)
+            let line = NSMutableAttributedString()
+            if let symbol = UIImage(systemName: "phone.arrow.up.right", withConfiguration: UIImage.SymbolConfiguration(font: font))?.withTintColor(lineColor, renderingMode: .alwaysOriginal) {
+                line.append(NSAttributedString(attachment: NSTextAttachment(image: symbol)))
+                line.append(NSAttributedString(string: " "))
+            }
+            line.append(NSAttributedString(string: first))
+            line.addAttributes([.font: font, .foregroundColor: lineColor, .paragraphStyle: paragraph], range: NSRange(location: 0, length: line.length))
+            awayLine.attributedText = line
+        }
+        awayUntil.attributedText = lines.count > 1 ? NSAttributedString(string: lines[1], attributes: [.font: awayUntil.font as Any,
+            .foregroundColor: palette?.foreground ?? PorchStyle.rgb(0xCDBFAE), .paragraphStyle: paragraph]) : nil
+        awayUntil.isHidden = lines.count < 2
+        awayView.isHidden = lines.isEmpty
+        awayView.accessibilityLabel = lines.joined(separator: ". ")
+        awayView.accessibilityLanguage = language.speechLanguage
+        // Showing or hiding a line refits the clock around them.
+        if shown != !awayView.isHidden || ending != !awayUntil.isHidden { typographySize = .zero; view.setNeedsLayout() }
     }
 
     @objc private func updateDisplay() {

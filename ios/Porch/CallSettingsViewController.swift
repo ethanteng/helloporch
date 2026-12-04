@@ -23,7 +23,7 @@ final class CallSettingsViewController: CaregiverPageViewController {
     override func build(_ admin: FamilyAdminViewController, _ state: FamilyAdminState?) {
         let name = admin.lovedOne
         let screening = state?.callScreening
-        content.addArrangedSubview(group("Calls to \(name)", rows: (admin.onBedside ? [voicemailRow(admin)] : []) + [blockRow(admin, screening), blockedRow(screening)]))
+        content.addArrangedSubview(group("Calls to \(name)", rows: [awayRow(admin, state)] + (admin.onBedside ? [voicemailRow(admin)] : []) + [blockRow(admin, screening), blockedRow(screening)]))
         guard admin.onBedside else {
             content.addArrangedSubview(group(rows: [historyRow(admin)]))
             return
@@ -38,6 +38,18 @@ final class CallSettingsViewController: CaregiverPageViewController {
         seconds < 60 ? "\(seconds) sec" : seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds / 60) min \(seconds % 60) sec"
     }
 
+    /// Where calls go while the bedside's person is away: Off, until when, or On until someone ends it.
+    private func awayRow(_ admin: FamilyAdminViewController, _ state: FamilyAdminState?) -> UIView {
+        let away = state?.away
+        let row = linkRow("Away", value: away.map { AwayText.until($0.until) ?? "On" } ?? "Off", symbol: "clock",
+                          valueColor: away == nil ? nil : PhoneOutStyle.title) { [weak self, weak admin] in
+            guard let self, let admin else { return }
+            self.push(AwayViewController(admin: admin))
+        }
+        row.accessibilityIdentifier = "calls.away"
+        row.isEnabled = state != nil
+        return row
+    }
     /// The household's wait, which needs the pairing and a connection to load.
     private func voicemailRow(_ admin: FamilyAdminViewController) -> UIView {
         let saved = FamilyCoordinator.shared.state.map { $0.ringSeconds ?? CallPreferences.defaultVoicemailSeconds }
@@ -222,6 +234,213 @@ final class CallSettingsViewController: CaregiverPageViewController {
         showSound("Playing the drop-in announcement in the bedside language.\n\(outputDescription())")
         testAnnouncement.announce(name: language.text("A family member"), video: true, language: language) { [weak self] success in
             self?.showSound(success ? "Announcement finished. No call was placed." : "Couldn't play the announcement. Check the iPad's volume.")
+        }
+    }
+}
+
+/// Away, opened from Calls: who takes the bedside's calls while its person is in hospital or on a trip, and until when.
+/// Calls to the bedside, by phone or Porch, ring that family member instead, and drop-ins are off (lib/family/away.ts).
+/// Starting or changing it needs the PIN; ending it doesn't.
+final class AwayViewController: CaregiverPageViewController {
+    /// When it ends: 9 AM tomorrow, 9 AM a week from today, 9 AM on a chosen day, or when someone ends it.
+    enum Until: Equatable { case tomorrow, week, day, open }
+    /// Sends a change and says whether it was made. Tests stand in for the server here.
+    private let send: @MainActor (String, [String: Any]) async -> Bool
+    private let now: () -> Date
+    private var memberID: String?
+    private var until = Until.tomorrow
+    /// 9 AM on the chosen day, or the end Away has if it isn't one of the others.
+    private var day: Date?
+    /// The calendar for choosing a day is open.
+    private var choosingDay = false
+    private var saving = false
+    /// What the choices were last reset to, so a change another caregiver makes shows here.
+    private var shown: FamilyAway??
+
+    init(admin: FamilyAdminViewController, now: @escaping () -> Date = Date.init, send: (@MainActor (String, [String: Any]) async -> Bool)? = nil) {
+        self.now = now
+        self.send = send ?? { [weak admin] action, values in
+            guard let admin else { return false }
+            return action == "endAway" ? await admin.endAway() : await admin.perform(action, values)
+        }
+        super.init(admin: admin)
+    }
+    required init?(coder: NSCoder) { fatalError("Use init(admin:)") }
+    override func viewDidLoad() { super.viewDidLoad(); title = "Away" }
+
+    override func build(_ admin: FamilyAdminViewController, _ state: FamilyAdminState?) {
+        let people = (state?.people ?? []).filter { $0.role == .family }
+        let away = state?.away
+        if shown != .some(away) { reset(to: away, people: people) }
+        var who: [UIView] = people.map { personRow($0, admin: admin) }
+        if who.isEmpty { who.append(listRow([PorchStyle.label("Invite someone to Porch first.", size: 16)])) }
+        let ring = group("Calls ring", rows: who)
+        ring.accessibilityIdentifier = "away.people"
+        content.addArrangedSubview(ring)
+        var ends: [UIView] = [choiceRow("Tomorrow, 9 AM", chosen: until == .tomorrow, identifier: "away.until.tomorrow") { [weak self] in self?.choose(.tomorrow) },
+                              choiceRow("In a week", chosen: until == .week, identifier: "away.until.week") { [weak self] in self?.choose(.week) },
+                              choiceRow(day.map { AwayText.dayLabel($0, now: now()) } ?? "Choose a day", chosen: until == .day, identifier: "away.until.day") { [weak self] in self?.chooseDay() }]
+        if until == .day && choosingDay { ends.append(calendar()) }
+        ends.append(choiceRow("Until you turn it off", chosen: until == .open, identifier: "away.until.open") { [weak self] in self?.choose(.open) })
+        let when = group("Until", rows: ends)
+        when.accessibilityIdentifier = "away.until"
+        content.addArrangedSubview(when)
+        content.addArrangedSubview(actions(on: away != nil, name: admin.lovedOne, changed: changed(from: away)))
+    }
+
+    /// The choices as Away is now: who and until when while it's on, or tomorrow morning for the only family member there is.
+    private func reset(to away: FamilyAway?, people: [FamilyPerson]) {
+        shown = .some(away); choosingDay = false; day = nil
+        guard let away else { memberID = people.count == 1 ? people.first?.id : nil; until = .tomorrow; return }
+        memberID = away.toID
+        guard let end = away.until else { until = .open; return }
+        if end == AwayText.nineAM(daysFromToday: 1, now: now()).timeIntervalSince1970 { until = .tomorrow }
+        else if end == AwayText.nineAM(daysFromToday: 7, now: now()).timeIntervalSince1970 { until = .week }
+        else { until = .day; day = Date(timeIntervalSince1970: end) }
+    }
+    /// When the choices end Away, in seconds since 1970, or nil for until someone ends it.
+    private var untilSeconds: Int? {
+        switch until {
+        case .tomorrow: return Int(AwayText.nineAM(daysFromToday: 1, now: now()).timeIntervalSince1970)
+        case .week: return Int(AwayText.nineAM(daysFromToday: 7, now: now()).timeIntervalSince1970)
+        case .day: return day.map { Int($0.timeIntervalSince1970) }
+        case .open: return nil
+        }
+    }
+    private func changed(from away: FamilyAway?) -> Bool {
+        guard let away else { return true }
+        return memberID != away.toID || untilSeconds.map(TimeInterval.init) != away.until
+    }
+
+    private func personRow(_ person: FamilyPerson, admin: FamilyAdminViewController) -> UIView {
+        let photo = FamilyPhotos.shared.data(for: person.photoID)
+        if photo == nil { admin.loadPhoto(of: person) }
+        let chosen = person.id == memberID
+        var views: [UIView] = [FamilyAdminViewController.avatar(person.name, photo: photo, size: 36), FamilyAdminViewController.text(person.name, [])]
+        // On a caregiver's phone, which of them is this phone.
+        let mine = !admin.onBedside && person.id == admin.myID
+        if mine { views.append(Self.youTag()) }
+        views.append(Self.check(chosen))
+        let row = PorchListRow(views, label: mine ? "\(person.name), you" : person.name, chevron: false) { [weak self] in
+            guard let self, self.memberID != person.id else { return }
+            self.memberID = person.id; self.render()
+        }
+        row.accessibilityIdentifier = "away.person.\(person.id)"
+        // After `isEnabled`, which sets the row's traits afresh.
+        row.isEnabled = !saving
+        if chosen { row.accessibilityTraits.insert(.selected) }
+        return row
+    }
+    private func choiceRow(_ title: String, chosen: Bool, identifier: String, action: @escaping () -> Void) -> PorchListRow {
+        let row = PorchListRow([PorchStyle.label(title, size: 18, color: PorchStyle.ink), Self.check(chosen)], label: title, chevron: false, action: action)
+        row.accessibilityIdentifier = identifier
+        row.isEnabled = !saving
+        if chosen { row.accessibilityTraits.insert(.selected) }
+        return row
+    }
+    private static func check(_ chosen: Bool) -> UIView {
+        let check = UIImageView(image: chosen ? UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .bold)) : nil)
+        check.tintColor = PorchStyle.accent
+        check.contentMode = .center
+        check.setContentHuggingPriority(.required, for: .horizontal)
+        check.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        return check
+    }
+    /// A small "You" beside this phone's own name.
+    private static func youTag() -> UIView {
+        let label = PorchStyle.label("You", size: 13, color: PorchStyle.secondary, weight: .semibold)
+        label.numberOfLines = 1
+        let tag = UIView()
+        tag.backgroundColor = PorchStyle.rgb(0xEFE5D6)
+        tag.layer.cornerRadius = 10
+        label.translatesAutoresizingMaskIntoConstraints = false
+        tag.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: tag.leadingAnchor, constant: 8), label.trailingAnchor.constraint(equalTo: tag.trailingAnchor, constant: -8),
+            label.topAnchor.constraint(equalTo: tag.topAnchor, constant: 2), label.bottomAnchor.constraint(equalTo: tag.bottomAnchor, constant: -2),
+        ])
+        tag.setContentHuggingPriority(.required, for: .horizontal)
+        tag.setContentCompressionResistancePriority(.required, for: .horizontal)
+        tag.isAccessibilityElement = false
+        return FamilyAdminViewController.singleLine(tag)
+    }
+    /// The month to choose a day in, from the first day Away can end through 90 days ahead. Away ends at 9 AM on it.
+    private func calendar() -> UIView {
+        let range = AwayText.dayRange(now: now())
+        let picker = UIDatePicker()
+        picker.datePickerMode = .date
+        picker.preferredDatePickerStyle = .inline
+        picker.tintColor = PorchStyle.accent
+        picker.minimumDate = AwayText.nineAM(daysFromToday: range.lowerBound, now: now())
+        picker.maximumDate = AwayText.nineAM(daysFromToday: range.upperBound, now: now())
+        if let day { picker.date = day }
+        picker.accessibilityIdentifier = "away.calendar"
+        picker.addAction(UIAction { [weak self, weak picker] _ in
+            guard let self, let picker else { return }
+            let today = Calendar.current.startOfDay(for: self.now())
+            let days = Calendar.current.dateComponents([.day], from: today, to: Calendar.current.startOfDay(for: picker.date)).day ?? range.lowerBound
+            self.day = AwayText.nineAM(daysFromToday: min(max(days, range.lowerBound), range.upperBound), now: self.now())
+            self.render()
+        }, for: .valueChanged)
+        return padded([picker])
+    }
+    private func choose(_ choice: Until) {
+        until = choice; choosingDay = false; render()
+    }
+    /// Opens the calendar, on the next free day after tomorrow if none is chosen yet. Tapping it again closes it.
+    private func chooseDay() {
+        if until == .day { choosingDay.toggle() } else { until = .day; choosingDay = true }
+        if day == nil { day = AwayText.nineAM(daysFromToday: max(AwayText.dayRange(now: now()).lowerBound, 2), now: now()) }
+        render()
+    }
+
+    /// Start while it's off; Save and End Away while it's on.
+    private func actions(on: Bool, name: String, changed: Bool) -> UIView {
+        var views: [UIView] = []
+        let save = PorchStyle.button(on ? "Save" : "Start")
+        save.accessibilityIdentifier = on ? "away.save" : "away.start"
+        save.isEnabled = !saving && memberID != nil && changed && (until != .day || day != nil)
+        save.configuration?.showsActivityIndicator = saving
+        save.addAction(UIAction { [weak self] _ in self?.start() }, for: .touchUpInside)
+        views.append(save)
+        if on {
+            let end = PorchStyle.button("End Away", filled: false)
+            end.configuration?.baseForegroundColor = DropInSettingsViewController.darkRed
+            end.configuration?.background.backgroundColor = PorchStyle.surface
+            end.configuration?.background.strokeColor = PorchStyle.danger
+            end.configuration?.background.strokeWidth = 1.5
+            end.accessibilityIdentifier = "away.end"
+            end.isEnabled = !saving
+            end.addAction(UIAction { [weak self] _ in self?.end() }, for: .touchUpInside)
+            views.append(end)
+        } else {
+            let hint = PorchStyle.label(until == .open ? "\(name)’s Porch won’t ring until you end it." : "\(name)’s Porch won’t ring. Then it rings again by itself.", size: 15)
+            hint.textAlignment = .center
+            hint.accessibilityIdentifier = "away.hint"
+            views.append(hint)
+        }
+        let stack = UIStackView(arrangedSubviews: views)
+        stack.axis = .vertical; stack.spacing = 12
+        return stack
+    }
+    private func start() {
+        guard !saving, let memberID else { return }
+        let values: [String: Any] = ["memberID": memberID, "until": untilSeconds.map { $0 as Any } ?? NSNull()]
+        run("setAway", values)
+    }
+    private func end() {
+        guard !saving else { return }
+        run("endAway", [:])
+    }
+    /// Back to Calls once it's made, which shows where calls go now.
+    private func run(_ action: String, _ values: [String: Any]) {
+        saving = true; render()
+        Task { [weak self] in
+            guard let self else { return }
+            let made = await self.send(action, values)
+            self.saving = false
+            if made { self.shown = nil; self.finishSave() }
+            self.render()
         }
     }
 }
