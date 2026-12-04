@@ -118,6 +118,9 @@ public struct FamilyCallRecord: Codable, Equatable, Identifiable {
     public let translationAvailable: Bool?
     /// Someone rung in: when the call they joined was answered, so their timer shows the whole call's time.
     public let callAcceptedAt: TimeInterval?
+    /// A call to the bedside that rang a family member instead while it was away, as both ends see it. Older servers
+    /// don't send it.
+    public let forwarded: FamilyCallForward?
     /// When the call was answered, in server time, which its call screens count from.
     public var answeredAt: TimeInterval? { callAcceptedAt ?? acceptedAt }
 }
@@ -348,10 +351,13 @@ public struct FamilySnapshot: Codable, Equatable {
     public let porchNumber: String?
     /// The bedside and caregivers: a Porch number that's still being set up. Gone once `porchNumber` is there.
     public let phoneSetup: PorchNumberSetup?
+    /// Everyone: while the bedside is away, the family member its calls ring instead. Older servers don't send it.
+    public let away: FamilyAway?
 
     /// Whether this family member can drop in with `mode`: drop-ins are on, and every call drops in or they're approved.
+    /// Never while the bedside is away, whatever the server sent.
     public func canDropIn(_ mode: NativeCall.Mode) -> Bool {
-        dropInEnabled && (everyCall != nil || (mode == .voice ? me.permissions.audio : me.permissions.video))
+        dropInEnabled && away == nil && (everyCall != nil || (mode == .voice ? me.permissions.audio : me.permissions.video))
     }
     /// The language to report after a caregiver saves `language`, or nil when the server already has it or can't keep it.
     public func languageToReport(_ language: BedsideLanguage) -> BedsideLanguage? {
@@ -431,11 +437,15 @@ public struct FamilyAdminState: Codable, Equatable {
     public let speech: NaturalVoices?
     /// The bedside language as the server last heard it, a `BedsideLanguage` raw value. Older servers don't send it.
     public let bedsideLanguage: String?
-    public init(householdName: String, dropInEnabled: Bool, people: [FamilyPerson], messagesEnabled: Bool? = nil, messages: [FamilyMessage]? = nil, texts: [FamilyText]? = nil, phoneDropIns: [PhoneDropInApproval]? = nil, invitations: [PendingFamilyInvitation]? = nil, callScreening: CallScreening? = nil, shareAttendance: Bool? = nil, everyCall: EveryCallDropIn? = nil, speech: NaturalVoices? = nil, bedsideLanguage: String? = nil) {
+    /// While the bedside is away, the family member its calls ring instead. Older servers don't send it. Ending Away
+    /// answers without caregiver details, since the person taking the calls can end it too, so caregiver mode forgets it
+    /// itself.
+    public var away: FamilyAway?
+    public init(householdName: String, dropInEnabled: Bool, people: [FamilyPerson], messagesEnabled: Bool? = nil, messages: [FamilyMessage]? = nil, texts: [FamilyText]? = nil, phoneDropIns: [PhoneDropInApproval]? = nil, invitations: [PendingFamilyInvitation]? = nil, callScreening: CallScreening? = nil, shareAttendance: Bool? = nil, everyCall: EveryCallDropIn? = nil, speech: NaturalVoices? = nil, bedsideLanguage: String? = nil, away: FamilyAway? = nil) {
         self.householdName = householdName; self.dropInEnabled = dropInEnabled; self.people = people
         self.messagesEnabled = messagesEnabled; self.messages = messages; self.texts = texts; self.phoneDropIns = phoneDropIns; self.invitations = invitations
         self.callScreening = callScreening; self.shareAttendance = shareAttendance; self.everyCall = everyCall
-        self.speech = speech; self.bedsideLanguage = bedsideLanguage
+        self.speech = speech; self.bedsideLanguage = bedsideLanguage; self.away = away
     }
     public var dropInChoice: DropInChoice { DropInChoice(dropInEnabled: dropInEnabled, everyCall: everyCall) }
     /// The bedside's language, English until the server has heard it.
@@ -467,6 +477,8 @@ public struct CallHistoryEntry: Codable, Equatable, Identifiable {
     /// The bedside's unanswered Porch calls: whether the family phone showed the call. False means it never got
     /// there, rather than that it rang and nobody heard. Older servers don't send it.
     public let reached: Bool?
+    /// A call to the bedside that rang this family member instead while it was away. Older servers don't send it.
+    public let forwardedTo: String?
 
     public var isIncoming: Bool { direction == "incoming" }
     /// A missed call to the bedside, which caregivers may want to follow up.
@@ -494,6 +506,8 @@ public struct CallHistoryEntry: Codable, Equatable, Identifiable {
         default: return nil
         }
     }
+    /// "Forwarded to Lee", for a call that rang them while the bedside was away.
+    public var forwardedText: String? { forwardedTo.map { "Forwarded to \($0)" } }
     /// "45 sec", "12 min", "1 hr 5 min".
     public static func duration(_ seconds: TimeInterval) -> String {
         let total = max(0, Int(seconds.rounded()))

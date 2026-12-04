@@ -63,7 +63,9 @@ extension Notification.Name {
         guard let call, let credential, let state = FamilyCoordinator.shared.state(for: credential) else { return nil }
         return ((try? CallSlots.load()) ?? CallSlots()).incomingContact(for: call, in: state)
     }
-    var callerName: String { callerContact?.name ?? FamilyNames.caller(call?.callerName ?? incomingName, family: callingFamily) }
+    /// A call forwarded while the bedside is away names a phone caller by their formatted number; its screen says who
+    /// it's for (`forwarded`).
+    var callerName: String { callerContact?.name ?? FamilyNames.caller(call.map { $0.forwarded != nil ? $0.callerDisplayName : $0.callerName } ?? incomingName, family: callingFamily) }
     private var incomingName = "Family"
     /// Which family is calling, on a phone in more than one.
     private var callingFamily: String?
@@ -179,7 +181,8 @@ extension Notification.Name {
         // may list it, which is when it can be hung up as missed. A call only a check-in saw is not in that list: it
         // rings once the other call is over.
         guard canRing(id) else { finishBusyCall(id, profile: credential, call: call); return }
-        report(id: id, recipient: call.to, name: call.callerName, mode: call.mode, expiresAt: call.expiresAt, completion: {})
+        // "Ethan for Mom" on a call forwarded while the bedside is away, as its push says.
+        report(id: id, recipient: call.to, name: call.systemCallerName, mode: call.mode, expiresAt: call.expiresAt, completion: {})
         if uuid == id { self.call = call }
     }
     private func canRing(_ id: UUID) -> Bool { IncomingCallRinging.canRing(id, current: uuid, onAnotherCall: onAnotherCall(), finished: recentIDs) }
@@ -480,12 +483,15 @@ extension Notification.Name {
         pollTask?.cancel(); connectionTask?.cancel(); mediaTask?.cancel()
         let connection = connectionTask, media = mediaTask, room = room, profile = credential
         recentIDs.append(id); recentIDs = Array(recentIDs.suffix(32))
+        // A phone call forwarded here while the bedside is away has no Porch caller whose timer gives up on it. Once its
+        // ring has run out, it ends here, so the caller reaches voicemail now rather than at the server's next check.
+        let phoneRanOut = reason == .unanswered && call?.source == "phone" && Date().timeIntervalSince1970 >= expiry - 1
         Task {
             await connection?.value; await media?.value
             await room?.disconnect()
             // Let the caller's existing wait/fallback timer own unanswered calls.
             // iOS ending our ringing execution window must not cancel phone fallback.
-            if let profile, reason != .unanswered || profile.role == .bedside {
+            if let profile, reason != .unanswered || profile.role == .bedside || phoneRanOut {
                 // Disconnect locally first, then retry server cleanup of the SIP leg.
                 for attempt in 0..<3 {
                     // Ringing ran out, iOS stopped or reset it, or the call failed before anyone answered.
@@ -636,14 +642,15 @@ final class SystemCallViewController: UIViewController, RoomDelegate {
         // On the bedside's call, family can ring in another family member and caregivers can add a phone. Someone
         // who was rung in themselves can't add anyone.
         let calls = SystemIncomingCalls.shared
-        if let credential = calls.familyCredential, credential.role == .family, let call = calls.call, call.source == "porch", call.guest != true {
+        // A call forwarded while the bedside is away has no bedside on it to add anyone to, or translate for.
+        if let credential = calls.familyCredential, credential.role == .family, let call = calls.call, call.source == "porch", call.guest != true, call.forwarded == nil {
             guests = CallGuestControls(host: self, credential: credential, callID: call.id, room: { SystemIncomingCalls.shared.room }) {
                 .init(call: SystemIncomingCalls.shared.call, canAddPhone: SystemIncomingCalls.shared.canAddPhoneGuests, family: FamilyCoordinator.shared.state(for: credential)?.family ?? [])
             }
         }
         // On a Porch call between family and the bedside, the family member turns translation on when they need it,
         // and the bedside shows what the translator says to it.
-        if let credential = calls.familyCredential, let call = calls.call, call.source == "porch", call.guest != true {
+        if let credential = calls.familyCredential, let call = calls.call, call.source == "porch", call.guest != true, call.forwarded == nil {
             translation = CallTranslation(bedside: credential.role == .bedside, credential: credential, callID: call.id,
                                           peerName: calls.callerName, room: { SystemIncomingCalls.shared.room }) {
                 SystemIncomingCalls.shared.call.flatMap { $0.id == call.id ? $0 : nil }
@@ -666,13 +673,16 @@ final class SystemCallViewController: UIViewController, RoomDelegate {
         if let room = calls.room, room !== observedRoom {
             room.add(delegate: self); observedRoom = room
         }
-        status.text = calls.status
+        // A call forwarded while the bedside is away says who it was for.
+        let forwarded = calls.call?.forwarded
+        status.text = forwarded.map { "For \($0.bedside)\n\(calls.status)" } ?? calls.status
         guests?.refresh()
         translation?.refresh()
         let peers = calls.room?.remoteParticipants.values.filter { $0.kind != .agent } ?? []
         let bedside = PorchDevice.experience == .bedside
-        // Family see Mom first. The bedside sees whoever called it first.
-        let mom = calls.familyCredential.flatMap { FamilyCoordinator.shared.state(for: $0) }?.people.first { $0.role == .bedside }
+        // Family see Mom first. The bedside sees whoever called it first, as family do on a call forwarded from it, which
+        // Mom isn't on.
+        let mom = forwarded == nil ? calls.familyCredential.flatMap { FamilyCoordinator.shared.state(for: $0) }?.people.first { $0.role == .bedside } : nil
         if calls.call?.source == "porch", calls.answered {
             if bedside {
                 let lines = CallPeople.bedsideLines(peers, call: calls.call) + (leftNotice.map { [$0] } ?? [])
@@ -684,7 +694,7 @@ final class SystemCallViewController: UIViewController, RoomDelegate {
         cameraEnabled = calls.room?.localParticipant.isCameraEnabled() == true
         camera.configuration?.title = cameraEnabled ? "Camera off" : "Camera on"
         microphone.configuration?.title = calls.room?.localParticipant.isMicrophoneEnabled() == true ? "Mute" : "Unmute"
-        let tiles = CallPeople.tiles(peers, first: bedside ? calls.call?.from : mom?.id)
+        let tiles = CallPeople.tiles(peers, first: bedside || forwarded != nil ? calls.call?.from : mom?.id)
         stage.show(tiles)
         pictureInPicture?.show(tiles.first?.track)
         let showing = stage.isSplit || tiles.first?.track != nil

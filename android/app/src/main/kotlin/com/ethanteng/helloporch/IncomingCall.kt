@@ -54,6 +54,10 @@ class IncomingCall(
     val dropIn = call.kind == "dropIn"
     /** A family phone, which goes on ringing through a notification if Porch leaves the screen. */
     val familyPhone = credential.role == PorchExperience.FAMILY
+    /** A call to the bedside that rings this phone while it's away: "For Mom", under the caller. */
+    val note: String? = call.forwarded?.note
+    /** The caller as a notification names them: "Ethan for Mom" for a forwarded call, as its push already does. */
+    val ringName: String = call.forwarded?.callerName(name) ?: name
     var answering by mutableStateOf(false); private set
     var status by mutableStateOf(text(when {
         dropIn -> if (video) "Announcing video drop-in…" else "Announcing audio drop-in…"
@@ -87,6 +91,12 @@ class IncomingCall(
 
     fun start() {
         scope.launch { app.coordinator.links.collect(::check) }
+        // Someone calling the Porch number, forwarded here while the bedside is away, is turned away once the ring runs
+        // out, as the bedside does, so they reach voicemail without waiting on the server's own check.
+        if (familyPhone && call.source == "phone") scope.launch {
+            while (nowSeconds() + skew < latest.expiresAt) delay(1_000)
+            ranOut()
+        }
         if (announcer == null) {
             if (!ring.play(CallTone.INCOMING)) status = text("The sound couldn't play. Tap Answer to connect.")
             return
@@ -178,6 +188,27 @@ class IncomingCall(
         close()
     }
 
+    /** A phone call that rang here until it ran out: unanswered, so the caller is offered voicemail. Tried twice, as the
+     * caller keeps ringing until the server hears; a call already gone counts as ended. */
+    private fun ranOut() {
+        if (answering || closed) return
+        answering = true
+        val service = app.service(credential)
+        app.scope.launch {
+            repeat(2) {
+                try {
+                    service.send("endCall", mapOf("callID" to JsonPrimitive(call.id), "unanswered" to JsonPrimitive(true)))
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: FamilyServiceException) {
+                    if (e.status == 404) return@launch
+                } catch (_: Exception) {}
+            }
+        }
+        close()
+    }
+
     /**
      * Porch left the screen while this rang. A family phone goes on ringing through a notification, which can still be
      * answered: quietly if the screen went off, as a phone's power button silences a call. Anywhere else, a call Porch
@@ -188,7 +219,7 @@ class IncomingCall(
         if (familyPhone && app.push.canRing()) {
             val quiet = app.getSystemService<PowerManager>()?.isInteractive == false
             // The notification first, so Porch's call service goes straight from this screen's call to it.
-            app.systemCalls.ring(call.id, credential, name, video, latest.expiresAt, quiet)
+            app.systemCalls.ring(call.id, credential, ringName, video, latest.expiresAt, quiet)
             answering = true
             close()
             return

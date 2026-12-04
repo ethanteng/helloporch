@@ -70,7 +70,8 @@ object NaturalVoice {
         if (prefetching?.isActive == true) { prefetchAgain = true; return }
         val contacts = slots.contacts.filterNotNull()
         val texts = mutableListOf<String>()
-        if (state.dropInEnabled) {
+        // No one drops in while the bedside is away: its calls ring someone else, though it keeps the setting for later.
+        if (state.dropInEnabled && state.away == null) {
             // While every call drops in, anyone in the family may.
             val everyone = state.everyCall != null
             for (person in state.people.filter { it.role == PorchExperience.FAMILY }) {

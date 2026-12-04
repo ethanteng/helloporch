@@ -33,6 +33,8 @@ fun IncomingCallScreen(app: PorchApplication, incoming: IncomingCall) = LargeTyp
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
                 Photo(incoming.photo, Modifier.widthIn(max = 520.dp).fillMaxWidth(0.6f))
                 Text(incoming.name, color = CallColors.text, fontSize = 48.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                // Who a forwarded call is for: "For Mom".
+                incoming.note?.let { Text(it, color = CallColors.secondary, fontSize = 24.sp, textAlign = TextAlign.Center) }
                 Text(incoming.status, color = CallColors.text, fontSize = 28.sp, textAlign = TextAlign.Center)
                 incoming.keypadHint?.let { Text(it, color = CallColors.secondary, fontSize = 18.sp, textAlign = TextAlign.Center) }
             }

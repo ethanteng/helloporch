@@ -486,7 +486,7 @@ final class CaregiverInputTests: XCTestCase {
     /// background thread, so every notice tapped while Porch wasn't open crashed it.
     func testTappedNoticesOpenTheirTabAndFinishOnTheMainThread() {
         let notices: [(type: String?, opens: Notification.Name)] = [
-            ("everyCall", .porchOpenCallTab), ("callNotice", .porchOpenCallTab), ("phone", .porchOpenCallTab), (nil, .porchOpenReceivedMessages),
+            ("everyCall", .porchOpenCallTab), ("callNotice", .porchOpenCallTab), ("phone", .porchOpenCallTab), ("away", .porchOpenCallTab), (nil, .porchOpenReceivedMessages),
         ]
         for notice in notices {
             let content = UNMutableNotificationContent()
@@ -3989,6 +3989,305 @@ final class CaregiverVoiceTests: XCTestCase {
         _ = try render("voice-listen-back", state: try state()) { VoiceCheckViewController(admin: $0, recording: VoiceRecording(file: file, duration: 62.4, levels: levels)) }
         _ = try render("voice-listen-back-agreed", state: try state()) { VoiceCheckViewController(admin: $0, recording: VoiceRecording(file: file, duration: 62.4, levels: levels)) } after: { page in
             self.rows(in: page.view).first { $0.accessibilityIdentifier == "voice.consent" }?.sendActions(for: .touchUpInside)
+        }
+    }
+}
+
+/// Away: a caregiver sends the bedside's calls to one family member until a set time. Caregiver mode's Calls page and its
+/// Away page, the bedside's card on the Call tab, and the bedside clock.
+extension CaregiverInputTests {
+    /// Rose's household as caregiver mode on Linda's phone sees it: Linda (this phone), Tom and Lee, and Away as given.
+    private func awayAdmin(_ away: [String: Any]? = nil) throws -> FamilyAdminState {
+        var object: [String: Any] = ["householdName": "Rose", "dropInEnabled": true, "people": [
+            ["id": "me", "name": "Linda Reyes", "role": "family", "permissions": ["audio": true, "video": true], "online": true, "caregiver": true],
+            ["id": "tom", "name": "Tom Reyes", "role": "family", "permissions": ["audio": false, "video": false], "online": false, "caregiver": true],
+            ["id": "lee", "name": "Lee Kim", "role": "family", "permissions": ["audio": false, "video": false], "online": true]],
+            "callScreening": ["enabled": true, "allowed": [[String: Any]](), "blocked": [[String: Any]]()]]
+        if let away { object["away"] = away }
+        return try JSONDecoder().decode(FamilyAdminState.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+    private var awayRemote: FamilyCredential { FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "me.secret", role: .family) }
+    /// Thursday afternoon, so tomorrow is Friday and a week on is the next Thursday.
+    private var awayNow: Date { Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 14, minute: 15))! }
+
+    @MainActor func testCallsPageStartsWithAwayAndSaysUntilWhen() throws {
+        let admin = FamilyAdminViewController(remote: awayRemote, state: try awayAdmin())
+        let calls = CallSettingsViewController(admin: admin)
+        let navigation = UINavigationController(rootViewController: calls); calls.loadViewIfNeeded()
+        let away = try XCTUnwrap(rows(in: calls.view).first)
+        XCTAssertEqual(away.accessibilityIdentifier, "calls.away", "the first row of Calls to Rose")
+        XCTAssertEqual(away.accessibilityLabel, "Away, Off")
+        away.sendActions(for: .touchUpInside)
+        XCTAssertTrue(navigation.topViewController is AwayViewController)
+        let tomorrow = AwayText.nineAM(daysFromToday: 1).timeIntervalSince1970
+        admin.adopt(try awayAdmin(["toID": "lee", "to": "Lee Kim", "until": tomorrow, "by": "Linda Reyes", "at": 1]))
+        XCTAssertEqual(rows(in: calls.view).first?.accessibilityLabel, "Away, Until tomorrow, 9 AM")
+        admin.adopt(try awayAdmin(["toID": "lee", "to": "Lee Kim", "by": "Linda Reyes", "at": 1]))
+        XCTAssertEqual(rows(in: calls.view).first?.accessibilityLabel, "Away, On", "until someone ends it")
+    }
+
+    /// Off: choose who and until when, then Start sends them with the PIN. Tomorrow at 9 AM unless chosen otherwise.
+    @MainActor func testAwayPageStartsAwayWithWhoAndUntilWhen() async throws {
+        final class Sent { var calls: [(action: String, values: [String: Any])] = [] }
+        let sent = Sent(), now = awayNow
+        let admin = FamilyAdminViewController(remote: awayRemote, state: try awayAdmin())
+        var made = expectation(description: "Start")
+        let page = AwayViewController(admin: admin, now: { now }) { action, values in sent.calls.append((action, values)); made.fulfill(); return true }
+        _ = UINavigationController(rootViewController: page); page.loadViewIfNeeded()
+        XCTAssertEqual(page.title, "Away")
+        let people = rows(in: page.view).filter { $0.accessibilityIdentifier?.hasPrefix("away.person.") == true }
+        XCTAssertEqual(people.compactMap(\.accessibilityIdentifier), ["away.person.me", "away.person.tom", "away.person.lee"])
+        XCTAssertEqual(people.compactMap(\.accessibilityLabel), ["Linda Reyes, you", "Tom Reyes", "Lee Kim"], "this phone's own row says it's you")
+        XCTAssertTrue(labels(in: people[0]).contains { $0.text == "You" })
+        func selected() -> [String] { rows(in: page.view).filter { $0.accessibilityTraits.contains(.selected) }.compactMap(\.accessibilityIdentifier) }
+        XCTAssertEqual(selected(), ["away.until.tomorrow"], "nobody chosen yet, until tomorrow morning")
+        func start() -> UIButton? { buttons(in: page.view).first { $0.accessibilityIdentifier == "away.start" } }
+        XCTAssertEqual(start()?.configuration?.title, "Start")
+        XCTAssertEqual(start()?.isEnabled, false, "until someone is chosen")
+        XCTAssertFalse(buttons(in: page.view).contains { $0.accessibilityIdentifier == "away.end" })
+        XCTAssertEqual(labels(in: page.view).first { $0.accessibilityIdentifier == "away.hint" }?.text, "Rose’s Porch won’t ring. Then it rings again by itself.")
+        rows(in: page.view).first { $0.accessibilityIdentifier == "away.person.lee" }?.sendActions(for: .touchUpInside)
+        XCTAssertEqual(selected(), ["away.person.lee", "away.until.tomorrow"])
+        try XCTUnwrap(start()).sendActions(for: .touchUpInside)
+        await fulfillment(of: [made], timeout: 5)
+        XCTAssertEqual(sent.calls.last?.action, "setAway")
+        XCTAssertEqual(sent.calls.last?.values["memberID"] as? String, "lee")
+        XCTAssertEqual(sent.calls.last?.values["until"] as? Int, Int(AwayText.nineAM(daysFromToday: 1, now: now).timeIntervalSince1970))
+
+        // Until it's turned off sends no end; a chosen day ends at 9 AM on it.
+        rows(in: page.view).first { $0.accessibilityIdentifier == "away.person.lee" }?.sendActions(for: .touchUpInside)
+        rows(in: page.view).first { $0.accessibilityIdentifier == "away.until.open" }?.sendActions(for: .touchUpInside)
+        XCTAssertEqual(labels(in: page.view).first { $0.accessibilityIdentifier == "away.hint" }?.text, "Rose’s Porch won’t ring until you end it.")
+        made = expectation(description: "Start until it's turned off")
+        try XCTUnwrap(start()).sendActions(for: .touchUpInside)
+        await fulfillment(of: [made], timeout: 5)
+        XCTAssertTrue(sent.calls.last?.values["until"] is NSNull)
+        rows(in: page.view).first { $0.accessibilityIdentifier == "away.person.lee" }?.sendActions(for: .touchUpInside)
+        rows(in: page.view).first { $0.accessibilityIdentifier == "away.until.day" }?.sendActions(for: .touchUpInside)
+        let saturday = AwayText.nineAM(daysFromToday: 2, now: now)
+        XCTAssertNotNil(descendants(page.view).first { $0.accessibilityIdentifier == "away.calendar" }, "choosing a day opens the calendar")
+        XCTAssertEqual(rows(in: page.view).first { $0.accessibilityIdentifier == "away.until.day" }?.accessibilityLabel, AwayText.dayLabel(saturday, now: now))
+        XCTAssertEqual(AwayText.dayLabel(saturday, now: now, locale: Locale(identifier: "en_US")), "Saturday, 9 AM")
+        made = expectation(description: "Start until a chosen day")
+        try XCTUnwrap(start()).sendActions(for: .touchUpInside)
+        await fulfillment(of: [made], timeout: 5)
+        XCTAssertEqual(sent.calls.last?.values["until"] as? Int, Int(saturday.timeIntervalSince1970))
+    }
+
+    /// On: what's set is chosen, Save waits for a change, and End Away ends it without asking for anything else.
+    @MainActor func testAwayPageChangesOrEndsAway() async throws {
+        final class Sent { var calls: [(action: String, values: [String: Any])] = [] }
+        let sent = Sent(), now = awayNow
+        let week = AwayText.nineAM(daysFromToday: 7, now: now).timeIntervalSince1970
+        let admin = FamilyAdminViewController(remote: awayRemote, state: try awayAdmin(["toID": "tom", "to": "Tom Reyes", "until": week, "by": "Linda Reyes", "at": 1]))
+        var made = expectation(description: "Save")
+        let page = AwayViewController(admin: admin, now: { now }) { action, values in sent.calls.append((action, values)); made.fulfill(); return true }
+        _ = UINavigationController(rootViewController: page); page.loadViewIfNeeded()
+        XCTAssertEqual(rows(in: page.view).filter { $0.accessibilityTraits.contains(.selected) }.compactMap(\.accessibilityIdentifier), ["away.person.tom", "away.until.week"])
+        func button(_ id: String) -> UIButton? { buttons(in: page.view).first { $0.accessibilityIdentifier == id } }
+        XCTAssertNil(button("away.start"))
+        XCTAssertEqual(button("away.save")?.isEnabled, false, "nothing changed yet")
+        XCTAssertEqual(button("away.end")?.configuration?.title, "End Away")
+        XCTAssertNil(labels(in: page.view).first { $0.accessibilityIdentifier == "away.hint" })
+        rows(in: page.view).first { $0.accessibilityIdentifier == "away.until.tomorrow" }?.sendActions(for: .touchUpInside)
+        XCTAssertEqual(button("away.save")?.isEnabled, true)
+        try XCTUnwrap(button("away.save")).sendActions(for: .touchUpInside)
+        await fulfillment(of: [made], timeout: 5)
+        XCTAssertEqual(sent.calls.last?.action, "setAway")
+        XCTAssertEqual(sent.calls.last?.values["memberID"] as? String, "tom")
+        XCTAssertEqual(sent.calls.last?.values["until"] as? Int, Int(AwayText.nineAM(daysFromToday: 1, now: now).timeIntervalSince1970))
+        made = expectation(description: "End")
+        try XCTUnwrap(button("away.end")).sendActions(for: .touchUpInside)
+        await fulfillment(of: [made], timeout: 5)
+        XCTAssertEqual(sent.calls.last?.action, "endAway")
+        XCTAssertTrue(sent.calls.last?.values.isEmpty == true)
+    }
+
+    /// The bedside's card while it's away: where calls go replaces how the bedside is, Drop in goes, and calls go through
+    /// though the bedside is offline. Caregivers and the person taking the calls see until when, with End.
+    @MainActor func testCallTabShowsWhereCallsGoWhileAway() throws {
+        let coordinator = FamilyCoordinator.shared, wasActive = coordinator.isActive
+        defer { coordinator.start(); if !wasActive { coordinator.pause() } }
+        try preservingPairings {
+            let defaults = UserDefaults.standard, experience = defaults.object(forKey: "porch.experience")
+            defer { coordinator.pause(); defaults.set(experience, forKey: "porch.experience") }
+            defaults.set("family", forKey: "porch.experience")
+            SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier!,
+                           kSecAttrAccount as String: "porch.family.families"] as CFDictionary)
+            try NativeCallSettings.writeSecret(Data(), account: "porch.family.family")
+            let family = FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "tom-device.tom-secret", role: .family)
+            try PorchDevice.save(family)
+            // Not `start`: it would ask for notification and microphone permission, which stops later tests.
+            coordinator.installForTesting([family])
+            let until = AwayText.nineAM(daysFromToday: 2).timeIntervalSince1970
+            @MainActor func show(caregiver: Bool, awayTo: String? = "lee", busy: Bool = false) throws {
+                var state: [String: Any] = ["householdID": "reyes", "householdName": "Rose", "dropInEnabled": true,
+                    "me": ["id": "tom-device", "name": "Tom Reyes", "role": "family", "permissions": ["audio": true, "video": true], "online": true, "caregiver": caregiver],
+                    "people": [["id": "rose", "name": "Rose", "role": "bedside", "permissions": ["audio": false, "video": false], "online": false]],
+                    "busy": busy, "serverTime": 1]
+                if let awayTo { state["away"] = ["toID": awayTo, "to": awayTo == "tom-device" ? "Tom Reyes" : "Lee", "until": until, "by": "Linda", "at": 1] }
+                coordinator.update(try JSONDecoder().decode(FamilyResponse.self, from: JSONSerialization.data(withJSONObject: ["state": state])))
+            }
+            try show(caregiver: true)
+            let home = FamilyHomeViewController(); home.loadViewIfNeeded()
+            @MainActor func status() -> UILabel? { descendants(home.view).first { $0.accessibilityIdentifier == "family.status" } as? UILabel }
+            @MainActor func banner() -> UIView? { descendants(home.view).first { $0.accessibilityIdentifier == "family.away" } }
+            @MainActor func button(_ id: String) -> UIButton? { buttons(in: home.view).first { $0.accessibilityIdentifier == id } }
+            XCTAssertEqual(status()?.accessibilityLabel, "Calls go to Lee")
+            XCTAssertEqual(status()?.text?.hasSuffix("Calls go to Lee"), true, "after the forwarding phone")
+            let notice = try XCTUnwrap(banner())
+            XCTAssertTrue(labels(in: notice).compactMap(\.text).contains(AwayText.title(until)))
+            XCTAssertTrue(AwayText.title(until).hasPrefix("Away until "))
+            XCTAssertTrue(labels(in: notice).compactMap(\.text).contains("Calls go to Lee"))
+            XCTAssertEqual(buttons(in: notice).first { $0.accessibilityIdentifier == "family.away.end" }?.configuration?.title, "End")
+            XCTAssertNil(button("family.dropIn"), "drop-ins are off while away, though this phone is approved")
+            XCTAssertEqual(button("family.call")?.isEnabled, true, "calls ring Lee, so the bedside being offline doesn't matter")
+            XCTAssertEqual(button("family.videoCall")?.isEnabled, true)
+
+            // Someone else in the family sees where calls go, but no notice.
+            try show(caregiver: false)
+            XCTAssertNil(banner())
+            XCTAssertEqual(status()?.accessibilityLabel, "Calls go to Lee")
+            XCTAssertEqual(button("family.call")?.isEnabled, true)
+            // A call going on, Lee's or anyone's, still waits.
+            try show(caregiver: false, busy: true)
+            XCTAssertEqual(button("family.call")?.isEnabled, false)
+
+            // The person taking the calls sees them ring here, and can end it. Their own calls ring the bedside, which is offline.
+            try show(caregiver: false, awayTo: "tom-device")
+            XCTAssertEqual(status()?.accessibilityLabel, "Calls ring you")
+            XCTAssertTrue(labels(in: try XCTUnwrap(banner())).compactMap(\.text).contains("Calls ring you"))
+            XCTAssertNotNil(button("family.away.end"))
+            XCTAssertEqual(button("family.call")?.isEnabled, false)
+
+            // Once Away is over, the card is as before.
+            try show(caregiver: true, awayTo: nil)
+            XCTAssertNil(banner())
+            XCTAssertEqual(status()?.text, "Porch isn't ready")
+            XCTAssertEqual(status()?.accessibilityLabel, "Porch isn't ready")
+            XCTAssertNotNil(button("family.dropIn"))
+            XCTAssertEqual(button("family.call")?.isEnabled, false)
+        }
+    }
+
+    /// The bedside clock keeps saying where its calls go, and until when, through Porch leaving and coming back, unlike
+    /// its passing notes, until Away ends.
+    @MainActor func testClockSaysWhereCallsGoUntilAwayEnds() throws {
+        let coordinator = FamilyCoordinator.shared, wasActive = coordinator.isActive
+        defer { coordinator.start(); if !wasActive { coordinator.pause() } }
+        let restore = localizedBedside(.english)
+        defer { coordinator.pause(); restore() }
+        let bedside = FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "rose-device.rose-secret", role: .bedside)
+        coordinator.installForTesting([bedside])
+        let away = FamilyAway(toID: "lee", to: "Lee", until: AwayText.nineAM(daysFromToday: 2).timeIntervalSince1970, by: "Ethan", at: 1)
+        @MainActor func show(_ away: FamilyAway?) throws {
+            var state: [String: Any] = ["householdID": "reyes", "householdName": "Rose", "dropInEnabled": false,
+                "me": ["id": "rose-device", "name": "Rose", "role": "bedside", "permissions": ["audio": false, "video": false], "online": true],
+                "people": [[String: Any]](), "busy": false, "serverTime": 1]
+            if let away { state["away"] = ["toID": away.toID, "to": away.to, "until": away.until as Any, "by": away.by, "at": away.at] }
+            coordinator.update(try JSONDecoder().decode(FamilyResponse.self, from: JSONSerialization.data(withJSONObject: ["state": state])))
+        }
+        try show(away)
+        let clock = CallViewController(); clock.loadViewIfNeeded()
+        clock.view.frame = CGRect(x: 0, y: 0, width: 1194, height: 834); clock.view.layoutIfNeeded()
+        defer { clock.pause() }
+        let lines = try XCTUnwrap(descendants(clock.view).first { $0.accessibilityIdentifier == "clock.away" })
+        let expected = AwayText.bedsideLines(away, language: .english)
+        XCTAssertEqual(expected.first, "Calls go to Lee"); XCTAssertTrue(expected.last?.hasPrefix("Until ") == true)
+        XCTAssertFalse(lines.isHidden)
+        XCTAssertEqual(lines.accessibilityLabel, expected.joined(separator: ". "))
+        XCTAssertTrue(labels(in: lines).contains { $0.text?.hasSuffix("Calls go to Lee") == true })
+        XCTAssertTrue(labels(in: lines).contains { $0.text == expected.last })
+        // The clock and the call button still fit beside them.
+        let time = try XCTUnwrap(descendants(clock.view).first { $0.accessibilityIdentifier == "clock.time" })
+        let call = try XCTUnwrap(descendants(clock.view).first { $0.accessibilityIdentifier == "clock.call" })
+        XCTAssertLessThan(lines.convert(lines.bounds, to: clock.view).maxY, call.convert(call.bounds, to: clock.view).minY)
+        XCTAssertLessThan(time.convert(time.bounds, to: clock.view).maxY, lines.convert(lines.bounds, to: clock.view).minY)
+        clock.pause(); clock.resume()
+        XCTAssertFalse(lines.isHidden, "it lasts, unlike the clock's passing notes")
+        XCTAssertEqual(lines.accessibilityLabel, expected.joined(separator: ". "))
+        try show(FamilyAway(toID: "lee", to: "Lee", by: "Ethan", at: 1))
+        XCTAssertEqual(lines.accessibilityLabel, "Calls go to Lee", "no end, no second line")
+        try show(nil)
+        XCTAssertTrue(lines.isHidden)
+    }
+
+    /// Draws Away's screens for a look: Calls and Away in caregiver mode on a phone, the Call tab for a caregiver and for
+    /// someone else, and the bedside clock. Set PORCH_SNAPSHOT_DIR (TEST_RUNNER_PORCH_SNAPSHOT_DIR for xcodebuild) to keep
+    /// the PNGs.
+    @MainActor func testAwayScreensRender() throws {
+        let folder = ProcessInfo.processInfo.environment["PORCH_SNAPSHOT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let phone = CGSize(width: 393, height: 852)
+        /// The bedside clock fills the window; any other screen sits in Porch's navigation, with `push` over it.
+        func render(_ name: String, size: CGSize = phone, _ root: UIViewController, push: UIViewController? = nil, after: (UIViewController) -> Void = { _ in }) throws {
+            let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene).map { UIWindow(windowScene: $0) } ?? UIWindow()
+            window.frame = CGRect(origin: .zero, size: size)
+            if root is CallViewController { window.rootViewController = root } else {
+                let navigation = PorchStyle.navigation(root)
+                window.rootViewController = navigation
+                if let push { navigation.pushViewController(push, animated: false) }
+            }
+            window.isHidden = false
+            defer { window.isHidden = true; window.rootViewController = nil }
+            window.layoutIfNeeded(); window.rootViewController?.view.layoutIfNeeded()
+            after(push ?? root)
+            window.layoutIfNeeded(); window.rootViewController?.view.layoutIfNeeded()
+            let image = UIGraphicsImageRenderer(size: size).image { window.layer.render(in: $0.cgContext) }
+            let attachment = XCTAttachment(image: image); attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+            if let folder {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try XCTUnwrap(image.pngData()).write(to: folder.appendingPathComponent("\(name).png"))
+            }
+        }
+        let saturday = AwayText.nineAM(daysFromToday: 2).timeIntervalSince1970
+        let on: [String: Any] = ["toID": "lee", "to": "Lee Kim", "until": saturday, "by": "Linda Reyes", "at": 1]
+        let offAdmin = FamilyAdminViewController(remote: awayRemote, state: try awayAdmin())
+        let onAdmin = FamilyAdminViewController(remote: awayRemote, state: try awayAdmin(on))
+        try render("away-1-calls-page", onAdmin, push: CallSettingsViewController(admin: onAdmin))
+        try render("away-2-page-off", offAdmin, push: AwayViewController(admin: offAdmin))
+        try render("away-3-page-on", onAdmin, push: AwayViewController(admin: onAdmin))
+        try render("away-2b-page-choose-day", size: CGSize(width: 393, height: 1300), offAdmin, push: AwayViewController(admin: offAdmin)) { page in
+            self.rows(in: page.view).first { $0.accessibilityIdentifier == "away.person.lee" }?.sendActions(for: .touchUpInside)
+            self.rows(in: page.view).first { $0.accessibilityIdentifier == "away.until.day" }?.sendActions(for: .touchUpInside)
+        }
+
+        let coordinator = FamilyCoordinator.shared, wasActive = coordinator.isActive
+        defer { coordinator.start(); if !wasActive { coordinator.pause() } }
+        try preservingPairings {
+            let defaults = UserDefaults.standard, experience = defaults.object(forKey: "porch.experience")
+            defer { coordinator.pause(); defaults.set(experience, forKey: "porch.experience") }
+            defaults.set("family", forKey: "porch.experience")
+            SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier!,
+                           kSecAttrAccount as String: "porch.family.families"] as CFDictionary)
+            try NativeCallSettings.writeSecret(Data(), account: "porch.family.family")
+            let family = FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "tom-device.tom-secret", role: .family)
+            try PorchDevice.save(family)
+            coordinator.installForTesting([family])
+            for caregiver in [true, false] {
+                let state: [String: Any] = ["householdID": "reyes", "householdName": "Rose", "dropInEnabled": false,
+                    "me": ["id": "tom-device", "name": "Tom Reyes", "role": "family", "permissions": ["audio": true, "video": true], "online": true, "caregiver": caregiver],
+                    "people": [["id": "rose", "name": "Rose", "role": "bedside", "permissions": ["audio": false, "video": false], "online": true]],
+                    "busy": false, "serverTime": 1, "away": ["toID": "lee", "to": "Lee", "until": saturday, "by": "Linda", "at": 1]]
+                coordinator.update(try JSONDecoder().decode(FamilyResponse.self, from: JSONSerialization.data(withJSONObject: ["state": state])))
+                try render(caregiver ? "away-4-call-tab-caregiver" : "away-5-call-tab-family", FamilyHomeViewController())
+            }
+        }
+
+        let bedside = FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "rose-device.rose-secret", role: .bedside)
+        for (appearance, language, name) in [(BedsidePreferences.Appearance.default, BedsideLanguage.english, "away-6-clock-dark"), (.dynamic, .english, "away-7-clock-day-and-night"),
+                                             (.default, .hebrew, "away-8-clock-hebrew"), (.default, .traditionalChinese, "away-9-clock-chinese")] {
+            let restore = localizedBedside(language)
+            defer { restore() }
+            var preferences = BedsidePreferences.load(); preferences.appearance = appearance; preferences.save()
+            coordinator.installForTesting([bedside])
+            let state: [String: Any] = ["householdID": "reyes", "householdName": "Rose", "dropInEnabled": false,
+                "me": ["id": "rose-device", "name": "Rose", "role": "bedside", "permissions": ["audio": false, "video": false], "online": true],
+                "people": [[String: Any]](), "busy": false, "serverTime": 1, "away": ["toID": "lee", "to": "Lee", "until": saturday, "by": "Linda", "at": 1]]
+            coordinator.update(try JSONDecoder().decode(FamilyResponse.self, from: JSONSerialization.data(withJSONObject: ["state": state])))
+            let clock = CallViewController()
+            try render(name, size: CGSize(width: 1194, height: 834), clock)
+            clock.pause()
+            coordinator.pause()
         }
     }
 }

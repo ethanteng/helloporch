@@ -111,7 +111,8 @@ private fun CallRow(call: CallHistoryEntry, slots: CallSlots?, time: String) {
     val keypadName = if (call.via == "phone") slots?.contact(call.number)?.name?.ifEmpty { null } else null
     // A caller known only by their number shows it once, formatted.
     val name = keypadName ?: if (call.name == call.number) number ?: call.name else call.name
-    val details = listOfNotNull(call.kindText, call.outcomeText, number?.takeIf { it != name }).joinToString(" · ")
+    // A call that rang someone else while the bedside was away says who: "Forwarded to Lee".
+    val details = listOfNotNull(call.kindText, call.outcomeText, call.forwardedText, number?.takeIf { it != name }).joinToString(" · ")
     val colors = MaterialTheme.colorScheme
     val video = call.via == "porch" && call.mode == NativeCall.Mode.VIDEO
     val direction = if (call.isIncoming) "↙︎" else "↗︎"

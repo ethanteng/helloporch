@@ -5,7 +5,7 @@ import { familyStore, type FamilyStore } from "./store.ts";
 import { activationKey, createActivation, markInvitationSetUp, rememberHousehold, type Activation } from "./activations.ts";
 import { checkCaregiverCode, configureCaregiverPIN, initializeCaregiverPIN, caregiverPINKey, CaregiverAuthError } from "./caregiver.ts";
 
-import { activePhoneGuest, activePorchGuest, attendanceShared, bedsideDevice, bedsideLanguage, callIDFor, callKind, callRoom, carriesOn, deliveryUnavailable, finishCall, leaveCall, phoneGuestIdentity, presentMembers, type PorchGuest, config, displayName, displayPhoto, dropInAllowed, everyCallOn, expire, FamilyError, isBedsideLanguage, isCaregiver, mayDropIn, mutate, noCallLimit, noteAttendance, phoneDropIn, publicEveryCall, requireValue, ringLimits, ringSeconds, takesAvailability, type Auth, type Call, type Household, type Invite, type Member, type Permissions } from "./household.ts";
+import { activePhoneGuest, activePorchGuest, attendanceShared, awayTarget, bedsideDevice, bedsideLanguage, callIDFor, callKind, callRoom, carriesOn, deliveryUnavailable, finishCall, leaveCall, phoneGuestIdentity, presentMembers, type PorchGuest, config, displayName, displayPhoto, dropInAllowed, everyCallOn, expire, FamilyError, isBedsideLanguage, isCaregiver, mayDropIn, mutate, noCallLimit, noteAttendance, phoneDropIn, publicEveryCall, requireValue, ringLimits, ringSeconds, takesAvailability, type Auth, type Call, type Household, type Invite, type Member, type Permissions } from "./household.ts";
 import { callHistory, callLogEntry, phoneCallRecords, recordCallAfter, type PhoneCallRecords } from "./call-log.ts";
 import { cleanupInboundCall, reconcileInboundCall, type InboundDependencies } from "./inbound.ts";
 import { blobMediaStore, type MediaStore } from "./media.ts";
@@ -16,7 +16,8 @@ import { guestCall, handlePorchGuestAction, porchGuestActions, publicPorchGuest 
 import { groupGuests, groupMembers, groupName, promoteGroupGuest, ringingGroupGuest } from "./group-calls.ts";
 import { handleProfileAction, maintainProfiles, profileActions, profileMedia, publicProfile } from "./profiles.ts";
 import { forgetRegistration, pushConfigured, sendAlertPush, sendVoIPPush, type MessageAlert, type PushResult, type VoIPRegistration } from "./push.ts";
-import { callTitle, noticeEveryCall, noticePhone } from "./notices.ts";
+import { callTitle, noticeAway, noticeEveryCall, noticePhone } from "./notices.ts";
+import { applyAwayAction, awayActions, endFinishedAway, forwardedName, publicAway, type AwayChange } from "./away.ts";
 import { bedsidePhoneReport, notePhone, publicBedsidePhone, type PhoneNotice } from "./bedside-phone.ts";
 import { handleScreeningAction, pruneBlockedCallers, publicCallScreening, screeningActions } from "./screening.ts";
 import { handleSpeechAction, publicSpeech, speechActions, speechConfigured, type Synthesize } from "./speech.ts";
@@ -83,16 +84,21 @@ function memberFor(house: Household, auth: Auth): Member {
 function online(member: Member, now: number) { return !member.revoked && member.available && member.seenAt > now - 30; }
 /** Whether a device can be woken for a call: it registered for push, and this server can push to its platform. */
 type Pushable = (device?: VoIPRegistration) => device is VoIPRegistration;
-const caregiverActions = ["createInvite", "setPermissions", "setDropIn", "setDropInMode", "revoke", "cancelInvites", "cancelInvite", "verifyPIN", "setHouseholdName", "setCaregiver", "setMessages", "caregiverMessageMedia", "removeMessage", "releaseMessage", "releaseText", "removeText", "caregiverTexts", "setPhoneDropIn", "setRingSeconds", "setShareAttendance", "setBedsideLanguage", "setSpeechVoice", "previewSpeech", "voiceUpload", "createVoice", "removeVoice", "setMemberOverride", "overridePhotoUpload", "caregiverProfilePhoto", "callHistory", ...screeningActions, ...numberActions];
+const caregiverActions = ["createInvite", "setPermissions", "setDropIn", "setDropInMode", "revoke", "cancelInvites", "cancelInvite", "verifyPIN", "setHouseholdName", "setCaregiver", "setMessages", "caregiverMessageMedia", "removeMessage", "releaseMessage", "releaseText", "removeText", "caregiverTexts", "setPhoneDropIn", "setRingSeconds", "setShareAttendance", "setBedsideLanguage", "setSpeechVoice", "previewSpeech", "voiceUpload", "createVoice", "removeVoice", "setMemberOverride", "overridePhotoUpload", "caregiverProfilePhoto", "callHistory", "setAway", ...screeningActions, ...numberActions];
 // Phone guests' numbers stay with whoever added them; the bedside sees only the name they gave.
 function publicCall(call: Call, me: Member, house: Household) {
   // `peerName` is for call history, and can be an approved number's name, which only caregivers see.
   // `everyCall` is the server's own note of how a phone call came in; caregivers see it as `bedsideCall`.
   // `toCallID` is only the person called's own ID for the call, which their view of it uses (see snapshot).
-  const { phone: _phone, guests: _guests, porchGuests: _porchGuests, left, peerName: _peerName, everyCall: _everyCall, toCallID: _toCallID, ...result } = call;
+  // `forwarded` becomes who the call is for and who it rang, which both ends see.
+  const { phone: _phone, guests: _guests, porchGuests: _porchGuests, left, peerName: _peerName, everyCall: _everyCall, toCallID: _toCallID, forwarded, ...result } = call;
   const phoneGuest = publicPhoneGuest(call, me), porchGuest = publicPorchGuest(house, call);
   const bedside = house.members.find(m => m.role === "bedside" && [call.from, call.to].includes(m.id));
+  const awayBedside = forwarded !== undefined ? house.members.find(m => m.role === "bedside" && !m.revoked) : undefined;
+  const target = forwarded !== undefined ? house.members.find(m => m.id === call.to) : undefined;
   return { ...result, ...(phoneGuest ? { phoneGuest } : {}), ...(porchGuest ? { porchGuest } : {}),
+    // A call to the bedside that rang a family member instead while it was away (away.ts).
+    ...(forwarded !== undefined ? { forwarded: { for: awayBedside ? displayName(awayBedside) : house.name, to: target ? displayName(target) : forwarded } } : {}),
     ...(bedside && left?.[bedside.id] !== undefined ? { bedsideLeft: true } : {}),
     // The family member on the call gets a Translate button once the bedside's app can show translation.
     ...(translationOffered(house, call, me) ? { translationAvailable: true } : {}) };
@@ -116,7 +122,8 @@ function pendingInvites(house: Household, now: number) {
 // family device here. It is returned only after a PIN check.
 function adminState(house: Household, now: number, pushable: Pushable) {
   const everyCall = publicEveryCall(house);
-  return { householdName: house.name, dropInEnabled: house.dropInEnabled, ...(everyCall ? { everyCall } : {}), messagesEnabled: house.messagesEnabled !== false, messages: publicInbox(house, now), texts: publicTexts(house, now), phoneDropIns: house.phoneDropIns ?? [], callScreening: publicCallScreening(house),
+  const away = publicAway(house, now);
+  return { householdName: house.name, dropInEnabled: house.dropInEnabled, ...(everyCall ? { everyCall } : {}), ...(away ? { away } : {}), messagesEnabled: house.messagesEnabled !== false, messages: publicInbox(house, now), texts: publicTexts(house, now), phoneDropIns: house.phoneDropIns ?? [], callScreening: publicCallScreening(house),
     shareAttendance: attendanceShared(house),
     // Voices for the bedside's language, including caregivers' own, which their phones can record and choose.
     ...(speechConfigured() ? { speech: publicSpeech(house), bedsideLanguage: bedsideLanguage(house) } : {}),
@@ -140,12 +147,17 @@ function snapshot(house: Household, me: Member, now: number, pushable: Pushable 
   const phoneSetup = me.role === "bedside" || me.caregiver ? publicPhoneSetup(house) : undefined;
   // Every call drops in: everyone's calls do, so every app knows, and caregivers' phones show who turned it on.
   const everyCall = publicEveryCall(house);
+  // Where calls to the bedside go while it's away, which everyone sees: the family on its card, the bedside on its clock.
+  const away = publicAway(house, now);
   // A phone call that came in meanwhile, which caregivers' phones show live and can end.
   const bedsideCall = me.role === "family" && me.caregiver && call?.everyCall && call.phone && call.state !== "ended"
     ? { id: call.id, title: callTitle(house, call), kind: call.kind, state: call.state, ...(call.acceptedAt !== undefined ? { acceptedAt: call.acceptedAt } : {}) } : undefined;
   // The bedside's desk phone, once it's been out long enough that caregivers were told, until it's back.
   const bedsidePhone = me.role === "family" && me.caregiver ? publicBedsidePhone(house) : undefined;
-  return { householdID: house.id, householdName: house.name, dropInEnabled: house.dropInEnabled, ...(everyCall ? { everyCall } : {}), messagesEnabled: house.messagesEnabled !== false,
+  // Drop-ins are off while the bedside is away, so family apps don't offer them. Caregiver screens keep the setting itself,
+  // which comes back when Away ends: phones get it in adminState, and the bedside builds its own from this snapshot.
+  const paused = !!away && me.role === "family";
+  return { householdID: house.id, householdName: house.name, dropInEnabled: house.dropInEnabled && !paused, ...(everyCall && !paused ? { everyCall } : {}), ...(away ? { away } : {}), messagesEnabled: house.messagesEnabled !== false,
     // Family phones ring the bedside this long before offering voicemail.
     ringSeconds: ringSeconds(house),
     // The number regular phones call to reach this Porch, which everyone in the family can save. While it's still being
@@ -504,13 +516,17 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
     let everyCallBefore = false;
     // The bedside's phone has been out long enough to tell caregivers, or is back after they were told.
     let phoneNotice: PhoneNotice | undefined;
+    // Away set, changed or ended by someone, or over by itself, to tell the people it concerns.
+    let awayChange: AwayChange | undefined;
     const { house, result } = await mutate(store, auth.householdID, house => {
       // A failed save retries this update from scratch. Room teardown from the attempt that lost must not survive
       // into one that keeps the call going, or Mom and a guest are disconnected after all.
-      removedMedia = []; removeFromRoom = undefined; cleanupRoom = undefined; replaced = undefined; phoneNotice = undefined;
+      removedMedia = []; removeFromRoom = undefined; cleanupRoom = undefined; replaced = undefined; phoneNotice = undefined; awayChange = undefined;
       everyCallBefore = everyCallOn(house);
       const me = memberFor(house, auth);
       expire(house, now);
+      const over = endFinishedAway(house, now);
+      if (over) awayChange = { before: over };
       // A family guest who loses access or leaves the family: a ringing invitation is cancelled, and someone who
       // joined leaves a call that can go on without them. Only a call that can't ends for everyone.
       const dropGuest = (call: Call, guest: PorchGuest) => {
@@ -574,6 +590,23 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
         const call = house.call;
         if (call && call.state !== "ended" && call.kind === "dropIn" && !dropInAllowed(house, call)) {
           finishCall(call, "Drop-in access was changed.", now); cleanupRoom = callRoom(call);
+        }
+        return undefined;
+      }
+      if (awayActions.has(String(action))) {
+        // Already over this request: its time came, or the person taking the calls left. Ending it now must not
+        // replace that notice with nothing, and must not refuse the person the banner still offers End to. Anyone
+        // else still has to be a caregiver, and a refusal leaves the stored away for the next check-in to finish.
+        const finished = action === "endAway" && over && (isCaregiver(me) || over.to === me.id);
+        if (!finished) {
+          const change = applyAwayAction(String(action), house, me, input, now);
+          // Setting it again after it finished still has to tell whoever the calls just left.
+          awayChange = change.after ? { ...change, before: change.before ?? over } : change.before ? change : awayChange;
+          // Drop-ins are off while away, so one going on ends; a call answered at the bedside goes on.
+          const call = house.call;
+          if (awayTarget(house, now) && call && call.state !== "ended" && call.kind === "dropIn") {
+            finishCall(call, "Drop-in access was changed.", now); cleanupRoom = callRoom(call);
+          }
         }
         return undefined;
       }
@@ -721,6 +754,20 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
         const target = group ? group.find(ringable) ?? group.find(m => !quiet(m)) ?? group[0] : house.members.find(m => m.id === input.targetID && !m.revoked && m.role !== me.role);
         requireValue(target, "This person is not paired with your device.", 403);
         requireValue(!house.call || house.call.state === "ended", "Another call is already in progress.", 409);
+        // While the bedside is away, family calls to it ring the person taking its calls instead, as an ordinary call:
+        // drop-ins are off. That person's own calls still ring the bedside.
+        const away = me.role === "family" && target.role === "bedside" ? awayTarget(house, now) : undefined;
+        if (away && input.kind === "dropIn") throw new FamilyError(`${displayName(target)} is away. Drop-ins are off. Calls go to ${displayName(away)}.`, 409, "away");
+        if (away && away.id !== me.id) {
+          const why = `${displayName(target)} is away.`;
+          if (inDoNotDisturb(away, now)) throw new FamilyError(`${why} ${displayName(away)} isn't taking calls right now.`, 409, doNotDisturbCode);
+          if (!online(away, now) && !pushable(away.voip)) throw new FamilyError(`${why} ${displayName(away)}'s Porch app isn't ready.`, 409, "offline");
+          me.seenAt = now;
+          replaced = house.call;
+          house.call = { id: randomUUID(), from: me.id, to: away.id, mode: input.mode, kind: "call", state: "pending", createdAt: now,
+            expiresAt: now + ringSeconds(house) + 30, peerName: displayName(me), forwarded: displayName(away) };
+          return undefined;
+        }
         if (!ringable(target)) {
           // Do Not Disturb comes before whether an app can ring: the bedside offers a message for it, and never tries a
           // regular phone. A group with someone on it and no one else who can ring says so too.
@@ -729,7 +776,8 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
           throw new FamilyError(group && group.length > 1 ? "Their Porch apps are not ready." : "Their Porch app is not ready. Ask them to open it and keep it unlocked.", 409, "offline");
         }
         if (input.kind === "dropIn") requireValue(target.role === "bedside" && mayDropIn(house, me, input.mode), "You are not approved for this type of drop-in.", 403);
-        const kind = callKind(house, me, target, input.mode, input.kind, online(target, now));
+        // The person taking the bedside's calls still rings it themselves, but never drops in while it's away.
+        const kind = away ? "call" : callKind(house, me, target, input.mode, input.kind, online(target, now));
         // Family phones call only the bedside, which rings for the caregiver's chosen time.
         const wait = me.role === "family" ? ringSeconds(house, kind) : input.waitSeconds !== undefined ? input.waitSeconds : 45;
         requireValue(typeof wait === "number" && Number.isInteger(wait) && wait >= 5 && wait <= 120, "Choose a waiting time from 5 to 120 seconds.");
@@ -837,6 +885,11 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
       const notify = () => noticePhone(store, house, notice, dependencies).catch(() => undefined);
       if (dependencies.afterResponse) dependencies.afterResponse(notify); else await notify();
     }
+    if (awayChange) {
+      const change = awayChange;
+      const notify = () => noticeAway(store, house, change, dependencies).catch(() => undefined);
+      if (dependencies.afterResponse) dependencies.afterResponse(notify); else await notify();
+    }
     if (everyCallBefore !== everyCallOn(house) && ["setDropIn", "setDropInMode", "turnOffEveryCall"].includes(String(action))) {
       const notify = () => noticeEveryCall(store, house, me, everyCallOn(house), dependencies).catch(() => undefined);
       if (dependencies.afterResponse) dependencies.afterResponse(notify); else await notify();
@@ -855,7 +908,7 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
         // for a call that never won the household reservation.
         let delivery: PushResult;
         try { delivery = await (dependencies.sendPush ?? sendVoIPPush)(registration, {
-          callID: ring.id, recipientID: ring.memberID, callerName: displayName(me), mode: call.mode, expiresAt: ring.expiresAt,
+          callID: ring.id, recipientID: ring.memberID, callerName: forwardedName(house, call, displayName(me)), mode: call.mode, expiresAt: ring.expiresAt,
         }); } catch { delivery = { delivered: false }; }
         return delivery.delivered ? undefined : { ring, registration, delivery };
       }))).filter((f): f is NonNullable<typeof f> => !!f);

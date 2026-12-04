@@ -59,11 +59,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import android.icu.text.DateFormat as IcuDateFormat
+import android.icu.text.SimpleDateFormat as IcuSimpleDateFormat
+import com.ethanteng.helloporch.core.AwayTime
+import com.ethanteng.helloporch.core.BedsideAway
+import com.ethanteng.helloporch.core.BedsideLanguage
 import com.ethanteng.helloporch.core.BedsidePreferences
 import com.ethanteng.helloporch.core.BedsideScene
 import com.ethanteng.helloporch.core.FamilyLinks
 import com.ethanteng.helloporch.core.PorchExperience
 import java.time.Instant
+import java.time.ZoneId
+import java.util.Date
 
 /**
  * The bedside's clock, as iOS's clock screen lays it out: the weekday, the time and the date, fitted to the screen, on
@@ -136,7 +143,8 @@ fun BedsideHome(app: PorchApplication, links: FamilyLinks, setup: BedsideSetup, 
                     // A failed check-in keeps the last snapshot, which is what a dropped connection looks like.
                     links.error != null -> "Porch can't check in right now. ${links.error}"
                     state == null -> "Checking in…"
-                    else -> calls.notice
+                    // While it's away, where its calls go stays under any short note, for as long as it lasts.
+                    else -> listOfNotNull(calls.notice, state.away?.let { awayLines(it, language, now) }).joinToString("\n").ifEmpty { null }
                 }
                 // On the dynamic clock the line sits on a plate, as on iOS, so it doesn't sit on the hills.
                 status?.let {
@@ -172,6 +180,17 @@ fun BedsideHome(app: PorchApplication, links: FamilyLinks, setup: BedsideSetup, 
             Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(start = 16.dp, top = 12.dp, end = 88.dp)) { app.messages.play() }
         if (state != null) ClockMessageNotice(app, covered)
     }
+}
+
+/** While the bedside is away: where its calls go and until when, in its language, with the end written as that language
+ * writes a day and a time. `now` is this tablet's clock, in milliseconds. */
+private fun awayLines(away: BedsideAway, language: BedsideLanguage, now: Long): String {
+    val until = away.until?.let { end ->
+        val twelveHour = IcuDateFormat.getInstanceForSkeleton("j", language.locale).let { (it as? IcuSimpleDateFormat)?.toPattern()?.contains('a') ?: true }
+        val skeleton = AwayTime.bedsideSkeleton(end, Instant.ofEpochMilli(now), ZoneId.systemDefault(), language, twelveHour)
+        IcuDateFormat.getInstanceForSkeleton(skeleton, language.locale).format(Date(end * 1_000))
+    }
+    return away.bedsideLines(language, until).joinToString("\n")
 }
 
 /** Play messages, in the clock's top left while any are waiting, as iOS shows it. Texts count with them. */

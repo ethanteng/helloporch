@@ -13,6 +13,7 @@ import com.google.firebase.messaging.RemoteMessage
  * A caregiver's notice that Every call drop-in was turned on or off is one too, with `type: "everyCall"`. A notice of a
  * phone call to the bedside while Every call is on is data only, `type: "callNotice"`, which Porch shows (CallNotices).
  * A caregiver's notice that the bedside's desk phone isn't connected, or is again, is a notification with `type: "phone"`.
+ * A notice that the bedside's calls go to someone while it's away, or ring it again, is a notification with `type: "away"`.
  * Firebase calls this off the main thread.
  */
 class PorchMessagingService : FirebaseMessagingService() {
@@ -47,6 +48,12 @@ class PorchMessagingService : FirebaseMessagingService() {
             val title = message.notification?.title
             val body = message.notification?.body
             main.post { app.messageAlerts.receivedPhone(title, body, data) }
+            return
+        }
+        if (data["type"] == "away") {
+            val title = message.notification?.title
+            val body = message.notification?.body
+            main.post { app.messageAlerts.receivedAway(title, body, data) }
             return
         }
         if (data["type"] != "call") return

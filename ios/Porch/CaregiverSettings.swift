@@ -96,7 +96,7 @@ final class FamilyAdminViewController: CaregiverFormViewController {
     var myID: String? { credential?.credential.split(separator: ".").first.map { String($0) } }
     var current: FamilyAdminState? {
         if remote != nil { return remoteState }
-        return FamilyCoordinator.shared.state.map { FamilyAdminState(householdName: $0.householdName, dropInEnabled: $0.dropInEnabled, people: $0.people.filter { $0.role == .family }, messagesEnabled: $0.messagesEnabled, messages: $0.messages, texts: $0.texts, phoneDropIns: $0.phoneDropIns, invitations: $0.invitations, callScreening: $0.callScreening, shareAttendance: $0.shareAttendance, everyCall: $0.everyCall) }
+        return FamilyCoordinator.shared.state.map { FamilyAdminState(householdName: $0.householdName, dropInEnabled: $0.dropInEnabled, people: $0.people.filter { $0.role == .family }, messagesEnabled: $0.messagesEnabled, messages: $0.messages, texts: $0.texts, phoneDropIns: $0.phoneDropIns, invitations: $0.invitations, callScreening: $0.callScreening, shareAttendance: $0.shareAttendance, everyCall: $0.everyCall, away: $0.away) }
     }
     /// The bedside's name for headings, such as Calls to Mom.
     var lovedOne: String { current?.householdName ?? "your loved one" }
@@ -402,6 +402,15 @@ final class FamilyAdminViewController: CaregiverFormViewController {
             refresh()
             throw error
         }
+    }
+    /// Ends Away, so calls ring the bedside again. The server answers without caregiver details, since the person taking
+    /// the calls can end it too, so a phone's copy of them forgets it here.
+    @discardableResult func endAway() async -> Bool {
+        do {
+            guard try await request("endAway") != nil else { return false }
+            if remote != nil { remoteState?.away = nil; refresh() }
+            return true
+        } catch { showError(error); return false }
     }
     /// Uploads a photo a caregiver chose for a family member, then shows it in place of theirs.
     @discardableResult func chooseOverridePhoto(_ data: Data, for memberID: String) async -> Bool {

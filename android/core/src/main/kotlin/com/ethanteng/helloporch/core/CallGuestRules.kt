@@ -6,10 +6,15 @@ package com.ethanteng.helloporch.core
  * Whoever was rung in can't add anyone.
  */
 object CallGuestRules {
+    /** Whether this call is with the bedside itself, so people can be added and translation turned on: not a regular
+     * phone's call, not one this phone was rung into, and not one that rang a family member while the bedside was away. */
+    fun withBedside(call: FamilyCallRecord): Boolean = call.source != "phone" && call.guest != true && call.forwarded == null
+
     /** The bedside on this phone's call, by member ID, which is also its LiveKit identity: the call's other end. A family
-     * member who was rung in sees no bedside here, since their call is from whoever rang them. */
+     * member who was rung in sees no bedside here, since their call is from whoever rang them, and nor does either end
+     * of a call forwarded while the bedside was away. */
     fun bedsideID(call: FamilyCallRecord, myID: String): String? = when {
-        call.guest == true -> null
+        call.guest == true || call.forwarded != null -> null
         call.from == myID -> call.to
         call.to == myID -> call.from
         else -> null
@@ -22,7 +27,8 @@ object CallGuestRules {
     /** Whether Add someone shows: the call is answered, the bedside is still on it and in the room, this phone wasn't
      * rung in itself, and there's someone to ring or, for a caregiver, a phone number to dial. */
     fun showsAdd(call: FamilyCallRecord?, bedsideHere: Boolean, ringable: List<FamilyRelative>, canDial: Boolean = false): Boolean =
-        call != null && call.state == "accepted" && call.bedsideLeft != true && call.guest != true && bedsideHere && (ringable.isNotEmpty() || canDial)
+        call != null && call.state == "accepted" && call.bedsideLeft != true && call.guest != true && call.forwarded == null && bedsideHere &&
+            (ringable.isNotEmpty() || canDial)
 
     /** The code LiveKit sends for a key on an added phone's keypad: 0 to 9, then 10 for * and 11 for #. */
     fun dtmfCode(key: Char): Int? = when (key) {

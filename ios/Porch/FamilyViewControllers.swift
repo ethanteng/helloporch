@@ -53,6 +53,14 @@ final class FamilyHomeViewController: CaregiverFormViewController {
         let liveCall: BedsideCall?
         /// For caregivers: the bedside's desk phone, once it's been out long enough that they were told.
         let phoneOut: BedsidePhone?
+        /// For caregivers and the person taking the calls while the bedside is away: until when, and where calls go.
+        let away: AwayNotice?
+    }
+    struct AwayNotice: Equatable {
+        /// "Away until Sat, 9 AM", or "Away" until someone ends it. Drawn again each check-in, so "tomorrow" stays right.
+        let title: String
+        /// "Calls go to Lee", or "Calls ring you".
+        let detail: String
     }
     private struct Presentation: Equatable {
         let cards: [Card]
@@ -99,18 +107,31 @@ final class FamilyHomeViewController: CaregiverFormViewController {
         return label
     }
     /// What a card says under the name: why its bedside can't be reached, or how it is, and whether that's someone
-    /// at the bedside right now.
-    static func status(of link: FamilyCoordinator.Link?) -> (text: String, present: Bool) {
-        if link?.accessRemoved == true { return ("This phone was removed from this family.", false) }
-        if let error = link?.error { return (error, false) }
-        guard let state = link?.state else { return ("Connecting…", false) }
-        guard let bedside = state.people.first(where: { $0.role == .bedside }), bedside.online else { return ("Porch isn't ready", false) }
-        if state.busy { return ("On a call", false) }
+    /// at the bedside right now. While its person is away, where its calls go instead (`away`).
+    static func status(of link: FamilyCoordinator.Link?) -> (text: String, present: Bool, away: Bool) {
+        if link?.accessRemoved == true { return ("This phone was removed from this family.", false, false) }
+        if let error = link?.error { return (error, false, false) }
+        guard let state = link?.state else { return ("Connecting…", false, false) }
+        // Its calls ring a family member, so whether the bedside is open, or anyone is there, doesn't matter meanwhile.
+        if let away = state.away { return (AwayText.status(away, me: state.me.id), false, true) }
+        guard let bedside = state.people.first(where: { $0.role == .bedside }), bedside.online else { return ("Porch isn't ready", false, false) }
+        if state.busy { return ("On a call", false, false) }
         // Without a fresh check-in the last one's time stands still, so an error above shows instead.
         if let attended = BedsideAttendance.text(attendedAt: state.bedsideAttendedAt, now: state.serverTime, device: BedsideAttendance.device(in: state)) {
-            return (attended, BedsideAttendance.isPresent(attendedAt: state.bedsideAttendedAt, now: state.serverTime))
+            return (attended, BedsideAttendance.isPresent(attendedAt: state.bedsideAttendedAt, now: state.serverTime), false)
         }
-        return ("Porch is open", false)
+        return ("Porch is open", false, false)
+    }
+    /// Where the bedside's calls go while it's away, after a phone with an arrow, as on its notice.
+    static func forwardLine(_ text: String, font: UIFont, color: UIColor) -> NSAttributedString {
+        let line = NSMutableAttributedString()
+        if let symbol = UIImage(systemName: "phone.arrow.up.right", withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small))?.withTintColor(color, renderingMode: .alwaysOriginal) {
+            line.append(NSAttributedString(attachment: NSTextAttachment(image: symbol)))
+            line.append(NSAttributedString(string: " "))
+        }
+        line.append(NSAttributedString(string: text))
+        line.addAttributes([.font: font, .foregroundColor: color], range: NSRange(location: 0, length: line.length))
+        return line
     }
     @objc private func refresh() {
         guard isViewLoaded else { return }
@@ -128,17 +149,26 @@ final class FamilyHomeViewController: CaregiverFormViewController {
                     "\(on.who(bedsideDevice: bedside?.platform == "android" ? "tablet" : "iPad")), \(DropInSettingsViewController.time(on.at))"
                 } : nil
             }
+            // While the bedside is away, calls to it ring someone else, so they go through whether or not it's open. The
+            // person taking them still rings the bedside itself.
+            let away = state?.away, taking = away != nil && away?.toID == state?.me.id
+            let notice = state.flatMap { state in away.flatMap { away in
+                state.me.caregiver == true || taking ? AwayNotice(title: AwayText.title(away.until), detail: AwayText.status(away, me: state.me.id)) : nil
+            } }
             return Card(id: credential.deviceID, name: name, family: family, removed: link?.accessRemoved == true, connected: state != nil && bedside != nil,
-                        callable: link?.error == nil && bedside?.online == true && state?.busy == false, dropIns: dropIns, everyCall: everyCall,
+                        callable: link?.error == nil && (bedside?.online == true || (away != nil && !taking)) && state?.busy == false, dropIns: dropIns, everyCall: everyCall,
                         liveCall: state?.me.caregiver == true ? state?.bedsideCall : nil,
-                        phoneOut: state?.me.caregiver == true ? state?.bedsidePhone : nil)
+                        phoneOut: state?.me.caregiver == true ? state?.bedsidePhone : nil, away: notice)
         }, starting: starting, ringing: SystemIncomingCalls.shared.hasCall, largeText: traitCollection.preferredContentSizeCategory.isAccessibilityCategory,
            width: (form.bounds.width > 0 ? form.bounds.width : min(view.bounds.width - 48, 760)).rounded())
         for credential in credentials {
-            let (text, present) = Self.status(of: coordinator.link(for: credential)), label = statusLine(for: credential)
-            label.text = text
-            label.textColor = present ? PorchStyle.go : PorchStyle.secondary
-            label.font = PorchStyle.font(16, weight: present ? .semibold : .regular)
+            let (text, present, away) = Self.status(of: coordinator.link(for: credential)), label = statusLine(for: credential)
+            let font = PorchStyle.font(16, weight: present || away ? .semibold : .regular)
+            let color = away ? PhoneOutStyle.meta : present ? PorchStyle.go : PorchStyle.secondary
+            label.font = font; label.textColor = color
+            if away { label.attributedText = Self.forwardLine(text, font: font, color: color) } else { label.text = text }
+            // VoiceOver reads the words, not the phone before them.
+            label.accessibilityLabel = text
         }
         // Ringing while locked is what's expected, so only its absence is mentioned.
         let push = SystemIncomingCalls.shared.pushReady ? nil : "Keep Porch open so you don't miss calls."
@@ -173,6 +203,7 @@ final class FamilyHomeViewController: CaregiverFormViewController {
         if !card.removed, let call = card.liveCall { views.insert(liveCallStrip(call, credential: credential), at: 0) }
         // Notices for caregivers on top, close together when there are two, so they read as one group.
         var notices: [UIView] = []
+        if let away = card.away, !card.removed { notices.append(awayBanner(away, name: card.name, credential: credential)) }
         if let everyCall = card.everyCall, !card.removed { notices.append(everyCallBanner(everyCall, credential: credential)) }
         if !card.removed, let phone = card.phoneOut { notices.append(phoneBanner(phone, name: card.name, credential: credential)) }
         if notices.count > 1 {
@@ -291,6 +322,44 @@ final class FamilyHomeViewController: CaregiverFormViewController {
         banner.backgroundColor = DropInSettingsViewController.redTint
         banner.layer.cornerRadius = 14
         banner.accessibilityIdentifier = "family.everyCall"
+        return banner
+    }
+    /// While the bedside is away, for caregivers and the person taking its calls: until when, where calls go, and End,
+    /// which needs no PIN. Honey, like the notice about the bedside's phone.
+    private func awayBanner(_ away: AwayNotice, name: String, credential: FamilyCredential) -> UIView {
+        let end = PorchStyle.button("End", filled: false)
+        end.configuration?.baseForegroundColor = PhoneOutStyle.title
+        end.configuration?.background.backgroundColor = PorchStyle.surface
+        end.configuration?.background.strokeColor = PhoneOutStyle.dot
+        end.configuration?.background.strokeWidth = 1.5
+        end.configuration?.cornerStyle = .fixed
+        end.configuration?.background.cornerRadius = 10
+        end.configuration?.contentInsets = .init(top: 10, leading: 14, bottom: 10, trailing: 14)
+        end.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = PorchStyle.centeredTextAttributes(attributes); attributes.font = PorchStyle.font(15, weight: .bold); return attributes
+        }
+        end.configuration?.titleLineBreakMode = .byTruncatingTail
+        end.accessibilityLabel = "End Away"
+        end.accessibilityIdentifier = "family.away.end"
+        end.addAction(UIAction { [weak self, weak end] _ in
+            end?.isEnabled = false
+            Task { [weak self] in
+                do {
+                    FamilyCoordinator.shared.update(try await FamilyService(credential).send("endAway"))
+                    self?.showToast("Calls ring \(name)’s Porch again")
+                } catch {
+                    end?.isEnabled = true
+                    if let self { showPorchError(error, on: self) }
+                }
+            }
+        }, for: .touchUpInside)
+        let banner = Self.noticeRow(icon: UIImage(systemName: "phone.arrow.up.right"), iconColor: PhoneOutStyle.icon, title: away.title, titleColor: PhoneOutStyle.title,
+                                    detail: away.detail, detailColor: PhoneOutStyle.meta, trailing: end)
+        banner.arrangedSubviews[1].isAccessibilityElement = true
+        banner.arrangedSubviews[1].accessibilityLabel = "\(away.title). \(away.detail)"
+        banner.backgroundColor = PhoneOutStyle.tint
+        banner.layer.cornerRadius = 14
+        banner.accessibilityIdentifier = "family.away"
         return banner
     }
     /// A caregiver's notice on a card: an icon, a bold line with a smaller one under it, and a button or chevron. Every
@@ -489,11 +558,16 @@ final class FamilyHomeViewController: CaregiverFormViewController {
                 let session = try await FamilyCoordinator.shared.startCall(to: person, mode: mode, dropIn: dropIn, in: family)
                 guard self.view.window != nil, UIApplication.shared.applicationState == .active, !SystemIncomingCalls.shared.hasCall else { await session.end(); return }
                 let screen = try NativeCallViewController.paired(session)
-                screen.onUnanswered = { [weak self] in self?.offerVoicemail(to: person.name, title: "\(person.name) didn't answer", in: family) }
+                // While the bedside is away, the call rang the family member taking its calls. A message still goes to the bedside.
+                let rang = session.call.forwarded?.to ?? person.name
+                screen.onUnanswered = { [weak self] in self?.offerVoicemail(to: person.name, title: "\(rang) didn't answer", in: family) }
                 self.present(screen, animated: true)
             } catch {
-                if (error as? FamilyServiceError)?.code == "offline" { self.offerVoicemail(to: person.name, title: "\(person.name)'s Porch isn't available", in: family) }
-                else { showPorchError(error, on: self) }
+                // While the bedside is away, the server says why the person taking its calls can't be rung.
+                let away = FamilyCoordinator.shared.state(for: family)?.away != nil
+                if let failure = error as? FamilyServiceError, failure.code == "offline" || (away && failure.code == "doNotDisturb") {
+                    self.offerVoicemail(to: person.name, title: away ? failure.message : "\(person.name)'s Porch isn't available", in: family)
+                } else { showPorchError(error, on: self) }
             }
         }
     }
@@ -752,7 +826,7 @@ final class CallHistoryViewController: CaregiverFormViewController {
         let saved = keypadName?.isEmpty == false ? keypadName : nil
         // A caller known only by their number shows it once, formatted.
         let name = saved ?? (call.name == call.number ? number ?? call.name : call.name)
-        let details = [call.kindText, call.outcomeText, name == number ? nil : number].compactMap { $0 }.joined(separator: " · ")
+        let details = [call.kindText, call.outcomeText, name == number ? nil : number, call.forwardedText].compactMap { $0 }.joined(separator: " · ")
         let video = call.via == "porch" && call.mode == .video
         let symbol = call.isIncoming ? (video ? "arrow.down.left.video" : "phone.arrow.down.left") : (video ? "arrow.up.right.video" : "phone.arrow.up.right")
         let icon = UIImageView(image: UIImage(systemName: symbol))

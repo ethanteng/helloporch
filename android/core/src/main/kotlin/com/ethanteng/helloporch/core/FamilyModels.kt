@@ -81,9 +81,18 @@ data class FamilyCallRecord(
     val translationAvailable: Boolean? = null,
     /** Someone rung in: when the call they joined was answered, so their timer shows the whole call's time. */
     val callAcceptedAt: Long? = null,
+    /** A call to the bedside that rang a family member instead while it was away (`away`). Older servers don't send it. */
+    val forwarded: ForwardedCall? = null,
 ) {
     /** When the call was answered, in server time, which its call screens count from. */
     val answeredAt: Long? get() = callAcceptedAt ?: acceptedAt
+
+    /** Who's calling, as a family phone shows them: a phone caller by their number as people write it (`format`), which
+     * the server sends as it came, and anyone else by name. */
+    fun callerTitle(format: (String) -> String): String {
+        if (source != "phone") return callerName
+        return (callerNumber ?: callerName.takeIf { it.startsWith("+") })?.let(format) ?: callerName
+    }
 }
 
 /** Live translation on a call with the bedside (`lib/family/translation.ts`): on or off, and the language the bedside
@@ -351,12 +360,24 @@ data class FamilySnapshot(
     /** Family caregivers: the bedside's desk phone, once it's been out long enough that they were told, until it's back.
      * Older servers don't send it. */
     val bedsidePhone: BedsidePhone? = null,
+    /** Everyone: where calls to the bedside go while it's away. Older servers don't send it. */
+    val away: BedsideAway? = null,
 ) {
     /** The language to report after a caregiver saves `language`, or null when the server already has it or can't keep it. */
     fun languageToReport(language: BedsideLanguage): BedsideLanguage? {
         val known = bedsideLanguage ?: return null
         return if (known == language.code) null else language
     }
+
+    /** Drop-ins this phone may start: drop-in is on, and approved for it, or every call drops in, when anyone in the
+     * family can, with audio or video. None while the bedside is away, as the server refuses them then. */
+    val dropInModes: List<NativeCall.Mode>
+        get() = if (away != null) emptyList() else listOf(NativeCall.Mode.VOICE to me.permissions.audio, NativeCall.Mode.VIDEO to me.permissions.video)
+            .filter { dropInEnabled && (everyCall != null || it.second) }.map { it.first }
+
+    /** Whether Call and Video can ring the bedside: nobody's on a call, and the bedside is online, or it's away and its
+     * calls ring someone else, whatever the bedside is doing. The person taking its calls rings the bedside itself. */
+    fun canCallBedside(bedsideOnline: Boolean): Boolean = !busy && (bedsideOnline || away?.ringsMe(me.id) == false)
 }
 
 /** A Porch number that isn't ready yet: the area code asked for, and why the last try failed, if it did. With
@@ -432,6 +453,8 @@ data class FamilyAdminState(
     val speech: NaturalVoices? = null,
     /** The bedside language as the server last heard it, a [BedsideLanguage] code. Sent with `speech`. */
     val bedsideLanguage: String? = null,
+    /** Where calls to the bedside go while it's away. Older servers don't send it. */
+    val away: BedsideAway? = null,
 ) {
     /** The bedside's language, English until the server has heard it. */
     val language: BedsideLanguage get() = BedsideLanguage.fromCode(bedsideLanguage) ?: BedsideLanguage.ENGLISH
@@ -466,6 +489,8 @@ data class CallHistoryEntry(
     /** The bedside's unanswered Porch calls: whether the family phone showed the call. False means it never got
      * there, rather than that it rang and nobody heard. Older servers don't send it. */
     val reached: Boolean? = null,
+    /** A call to the bedside that rang this family member instead while it was away. Older servers don't send it. */
+    val forwardedTo: String? = null,
 ) {
     val isIncoming: Boolean get() = direction == "incoming"
     /** A missed call to the bedside, which caregivers may want to follow up. */
@@ -478,6 +503,8 @@ data class CallHistoryEntry(
             if (dropIn == true) return "${media.replaceFirstChar { it.uppercase() }} drop-in"
             return "${if (isIncoming) "Incoming" else "Outgoing"} $media call"
         }
+    /** "Forwarded to Lee", for a call that rang them while the bedside was away. */
+    val forwardedText: String? get() = forwardedTo?.let { "Forwarded to $it" }
     /** How it went, or null for a call to a phone that isn't settled yet: "Talked 12 min", "Missed", "No answer". */
     val outcomeText: String?
         get() = when (outcome) {

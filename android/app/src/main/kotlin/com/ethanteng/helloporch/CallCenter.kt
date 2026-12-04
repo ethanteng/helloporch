@@ -111,7 +111,7 @@ class CallCenter(private val app: PorchApplication) {
             ringing != null && ringing.familyPhone -> {
                 NotificationManagerCompat.from(app).cancel(CallNotifications.ONGOING)
                 CallService.show(app, CallNotifications.INCOMING,
-                    CallNotifications.incoming(app, ringing.call.id, ringing.name, ringing.video, ringing.call.expiresAt, quiet = true),
+                    CallNotifications.incoming(app, ringing.call.id, ringing.ringName, ringing.video, ringing.call.expiresAt, quiet = true),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
             }
             else -> CallService.stop(app)
@@ -124,7 +124,7 @@ class CallCenter(private val app: PorchApplication) {
         val ringing = incoming?.takeIf { it.familyPhone } ?: return
         NotificationManagerCompat.from(app).cancel(CallNotifications.ONGOING)
         CallService.show(app, CallNotifications.INCOMING,
-            CallNotifications.incoming(app, ringing.call.id, ringing.name, ringing.video, ringing.call.expiresAt, quiet = true),
+            CallNotifications.incoming(app, ringing.call.id, ringing.ringName, ringing.video, ringing.call.expiresAt, quiet = true),
             serviceTypes(withMicrophone = true))
     }
 
@@ -148,7 +148,8 @@ class CallCenter(private val app: PorchApplication) {
                 if (busy || !app.onScreen || !app.screenReady) continue
                 rang.addLast(call.id)
                 while (rang.size > 32) rang.removeFirst()
-                ring(call, link.credential, name = call.callerName, photo = null, contact = null)
+                // A phone caller, forwarded here while the bedside is away, shows their number as people write it.
+                ring(call, link.credential, name = call.callerTitle(::displayNumber), photo = null, contact = null)
             }
             return
         }
@@ -194,13 +195,19 @@ class CallCenter(private val app: PorchApplication) {
         app.scope.launch {
             try {
                 val session = app.coordinator.startCall(person, mode, dropIn = dropIn, family = family)
+                // While the bedside is away, the call rang the person taking its calls: they're who didn't answer.
+                val rang = session.call.forwarded?.to ?: person.name
                 show(session, person.name, person.photoID?.let { app.photos.familyMembers.data(it) },
-                    onUnanswered = { offerMessage(family, person.name, "${person.name} didn't answer") })
+                    onUnanswered = { offerMessage(family, person.name, "$rang didn't answer") })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Their Porch app can't ring, so a message can wait there instead, as iOS offers.
-                if ((e as? FamilyServiceException)?.code == "offline") offerMessage(family, person.name, "${person.name}'s Porch isn't available")
+                // Their Porch app can't ring, so a message can wait there instead, as iOS offers. While the bedside is
+                // away, so can it when the person taking its calls is on Do Not Disturb, and the server says why.
+                val code = (e as? FamilyServiceException)?.code
+                val away = app.coordinator.links.value.state(family)?.away != null
+                if (code == "offline" || (away && code == "doNotDisturb"))
+                    offerMessage(family, person.name, if (away) e.message ?: "${person.name}'s Porch isn't available" else "${person.name}'s Porch isn't available")
                 else error = e.message ?: "Couldn't start the call."
             } finally {
                 opening = false
