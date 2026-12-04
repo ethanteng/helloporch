@@ -2,7 +2,9 @@ import { createHmac, randomUUID } from "node:crypto";
 import { RoomServiceClient, WebhookReceiver, type ParticipantInfo, type WebhookEvent } from "livekit-server-sdk";
 import { callJSON, type CallServer } from "../calls/server.ts";
 import { callLogEntry, recordCallAfter } from "./call-log.ts";
-import { callRoom, config, deliveryUnavailable, everyCallOn, expire, finishCall, mutate, phoneDropIn, ringLimits, ringSeconds, type Call, type Household, type InboundPhone } from "./household.ts";
+import { awayTarget, callRoom, config, deliveryUnavailable, displayName, displayPhone, everyCallOn, expire, finishCall, mutate, phoneDropIn, ringLimits, ringSeconds, type Call, type Household, type InboundPhone } from "./household.ts";
+import { forwardedName } from "./away.ts";
+import { inDoNotDisturb } from "./do-not-disturb.ts";
 import { noticeCall, type NoticeDependencies } from "./notices.ts";
 import { blockCall, callerAllowed } from "./screening.ts";
 import { familyStore, type FamilyStore } from "./store.ts";
@@ -156,20 +158,26 @@ async function joined(event: WebhookEvent, store: FamilyStore, now: number, depe
     expire(house, now);
     if (house.call?.id === session.callID) return house.call.state !== "ended";
     const bedside = house.members.find(m => m.id === route.bedsideID && m.role === "bedside" && !m.revoked);
-    const ready = !!bedside?.available && bedside.seenAt > now - 30;
-    if (!bedside || (!ready && !pushable(bedside.voip)) || (house.call && house.call.state !== "ended")) return false;
+    if (!bedside || (house.call && house.call.state !== "ended")) return false;
+    // While the bedside is away, the call rings the family member taking its calls instead (away.ts), as an ordinary
+    // call. Them on Do Not Disturb, or their app out of reach, goes to voicemail, as no answer does.
+    const away = awayTarget(house, now);
+    const recipient = away ?? bedside;
+    const ready = !!recipient.available && recipient.seenAt > now - 30;
+    if ((!ready && !pushable(recipient.voip)) || (away && inDoNotDisturb(away, now))) return false;
     // Caller ID alone never grants drop-in. Like app drop-ins, it also needs the master switch and a foreground
     // bedside, and an approved number unless every call drops in; otherwise the call rings normally. A caller ID the
     // carrier didn't verify can be faked, and a hidden one says nothing, so those always ring.
-    const dropIn = ready && verified && house.dropInEnabled && (everyCallOn(house) ? !!phone.callerNumber : !!phoneDropIn(house, phone.callerNumber));
+    const dropIn = !away && ready && verified && house.dropInEnabled && (everyCallOn(house) ? !!phone.callerNumber : !!phoneDropIn(house, phone.callerNumber));
     const expiresAt = createdAt + ringSeconds(house, dropIn ? "dropIn" : "call");
     if (expiresAt <= now) return false;
     replaced = house.call;
     const approved = phoneDropIn(house, phone.callerNumber)?.name;
-    house.call = { id: session.callID, from: `sip:${phone.participantSID}`, to: bedside.id, mode: "voice", kind: dropIn ? "dropIn" : "call",
+    house.call = { id: session.callID, from: `sip:${phone.participantSID}`, to: recipient.id, mode: "voice", kind: dropIn ? "dropIn" : "call",
       state: "pending", createdAt, expiresAt, phone: session.phone, ...(approved ? { peerName: approved } : {}),
+      ...(away ? { forwarded: displayName(away) } : {}),
       // Caregivers hear about every call that comes in while every call drops in, whether it drops in or rings.
-      ...(everyCallOn(house) ? { everyCall: { verified } } : {}) };
+      ...(everyCallOn(house) && !away ? { everyCall: { verified } } : {}) };
     return true;
   });
   const entry = replaced && callLogEntry(house, replaced);
@@ -178,6 +186,7 @@ async function joined(event: WebhookEvent, store: FamilyStore, now: number, depe
     await endSession(store, session, "Porch is busy or unavailable.", now, dependencies);
     return;
   }
+  // The bedside, or the family member taking its calls while it's away.
   const call = house.call!, bedside = house.members.find(m => m.id === call.to)!;
   // Every caregiver's phone hears about it once, so they can end it. Retries and copies share one claim, as below.
   if (call.everyCall && await store.create(`inbound-notice:${room.sid}`, "1", 86400)) {
@@ -192,7 +201,9 @@ async function joined(event: WebhookEvent, store: FamilyStore, now: number, depe
   let delivery: PushResult;
   try {
     delivery = await (dependencies.sendPush ?? sendVoIPPush)(registration, {
-      callID: call.id, recipientID: bedside.id, callerName: phone.callerNumber ?? "Phone caller", mode: "voice", expiresAt: call.expiresAt,
+      callID: call.id, recipientID: bedside.id, mode: "voice", expiresAt: call.expiresAt,
+      // A family phone shows the number as people write it; the bedside, as it always has.
+      callerName: call.forwarded !== undefined ? forwardedName(house, call, phone.callerNumber ? displayPhone(phone.callerNumber) : "Phone caller") : phone.callerNumber ?? "Phone caller",
     });
   } catch { delivery = { delivered: false }; }
   if (!delivery.delivered) {

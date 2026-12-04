@@ -158,6 +158,7 @@ export async function sendAlertPush(device: VoIPRegistration, alert: MessageAler
  * connected or is again (`phone`). It carries no badge, and has its own thread. `recipientID` says which family it's
  * about, as for messages. */
 export type CaregiverNotice = { type: "everyCall"; recipientID: string; title: string; body: string }
+  | { type: "away"; recipientID: string; title: string; body: string }
   | { type: "callNotice"; recipientID: string; callID: string; title: string; body: string }
   | { type: "phone"; recipientID: string; state: "out" | "back"; title: string; body: string };
 export async function sendNoticePush(device: VoIPRegistration, notice: CaregiverNotice, createSession: typeof connect = connect, now = Math.floor(Date.now() / 1000), request: typeof fetch = fetch): Promise<PushResult> {
@@ -181,6 +182,16 @@ export async function sendNoticePush(device: VoIPRegistration, notice: Caregiver
     }
     return sendAPNs(device, { topic: process.env.APNS_BUNDLE_ID!, pushType: "alert", id: randomUUID(), expiration: now + 86400,
       payload: { aps: { alert: { title: notice.title, body: notice.body }, sound: "default", "thread-id": phoneThread }, type: notice.type, recipientID: notice.recipientID, state: notice.state } }, createSession);
+  }
+  if (notice.type === "away") {
+    // Where the bedside's calls go. Kept for a day, as the Call tab says it after that; the newest replaces the last.
+    const awayThread = `porch-away-${notice.recipientID}`;
+    if (device.platform === "android") {
+      return sendFCM(device, { data: { type: notice.type, recipientID: notice.recipientID },
+        android: { priority: "HIGH", ttl: `${86400}s`, notification: { title: notice.title, body: notice.body, channel_id: "away", sound: "default", tag: awayThread } } }, request, now);
+    }
+    return sendAPNs(device, { topic: process.env.APNS_BUNDLE_ID!, pushType: "alert", id: randomUUID(), expiration: now + 86400,
+      payload: { aps: { alert: { title: notice.title, body: notice.body }, sound: "default", "thread-id": awayThread }, type: notice.type, recipientID: notice.recipientID } }, createSession);
   }
   // Kept for a day: after that, the Call tab says whether it's still on.
   if (device.platform === "android") {

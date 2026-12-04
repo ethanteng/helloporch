@@ -31,7 +31,7 @@ test('saved server responses still match what the server sends', async () => {
     const device = n => ({ deviceID: `00000000-0000-4000-8000-${String(900 + n).padStart(12, '0')}`, deviceSecret: String(n).repeat(64).slice(0, 64) });
     const send = (action, values = {}, credential, pin) => handleFamily(new Request('https://porch.example/api/family', { method: 'POST',
       headers: { ...(credential ? { Authorization: `Bearer ${credential}` } : {}), ...(pin ? { 'X-Porch-Setup-Code': pin } : {}) },
-      body: JSON.stringify({ action, ...values }) }), { store, now: () => now, sendPush: async () => ({ delivered: true }) });
+      body: JSON.stringify({ action, ...values }) }), { store, now: () => now, sendPush: async () => ({ delivered: true }), endRoom: async () => {} });
     const json = async (status, ...args) => { const response = await send(...args); assert.equal(response.status, status, await response.clone().text()); return response.json(); };
 
     // Mom's iPad, a caregiver on an iPhone and a cousin on an Android phone.
@@ -62,6 +62,12 @@ test('saved server responses still match what the server sends', async () => {
     responses['family-answered-call'] = await json(200, 'poll', { available: true }, ethan.credential);
     assert.equal(responses['family-answered-call'].state.call.expiresAt, Number.MAX_SAFE_INTEGER);
     responses['error-busy'] = await json(409, 'startCall', { targetID: lee.state.me.id, mode: 'voice', kind: 'call' }, bedside.credential);
+    // Mom is away, with her calls going to Lee until a day later. Ethan's call to her rings Lee's phone.
+    await json(200, 'endCall', { callID: responses['family-incoming-call'].state.call.id }, ethan.credential);
+    await json(200, 'setAway', { memberID: lee.state.me.id, until: now + 86400 }, ethan.credential, '123456');
+    await json(200, 'startCall', { targetID: bedside.state.me.id, mode: 'video', kind: 'call' }, ethan.credential);
+    responses['family-forwarded-call'] = await json(200, 'poll', { available: true }, lee.credential);
+    assert.deepEqual(responses['family-forwarded-call'].state.call.forwarded, { for: 'Mom', to: 'Lee' });
 
     for (const [name, response] of Object.entries(responses)) {
       const file = new URL(`${name}.json`, fixtures), body = `${JSON.stringify(stable(response), null, 2)}\n`;

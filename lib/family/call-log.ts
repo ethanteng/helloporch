@@ -14,10 +14,12 @@ import type { FamilyStore } from "./store.ts";
  * phone, false means the phone company couldn't put it through.
  * `callerID`, on the bedside's calls to a phone: the household's Porch number it went out from. It tells the phone
  * company's record of the call from another household's call to the same phone at the same time.
- * `unrecorded`, on a call to a phone still `dialed`: the phone company had no record of it, so Porch stopped asking. */
+ * `unrecorded`, on a call to a phone still `dialed`: the phone company had no record of it, so Porch stopped asking.
+ * `forwardedTo`: a call to the bedside that rang this family member instead while it was away (away.ts). */
 export type CallLogEntry = { id: string; direction: "incoming" | "outgoing"; via: "porch" | "phone"; name: string; memberID?: string; number?: string;
   mode: "voice" | "video"; dropIn?: boolean; startedAt: number; answeredAt?: number; endedAt?: number;
-  outcome: "answered" | "missed" | "declined" | "unavailable" | "dialed" | "ringing" | "ongoing"; reached?: boolean; callerID?: string; unrecorded?: true };
+  outcome: "answered" | "missed" | "declined" | "unavailable" | "dialed" | "ringing" | "ongoing"; reached?: boolean; callerID?: string; unrecorded?: true;
+  forwardedTo?: string };
 
 /** The phone company's record of one call Porch placed to a phone, as Twilio keeps it: when it was dialed (`createdAt`),
  * how it went (`status`), and when the line started and ended. For a `completed` call, it started when the phone
@@ -127,11 +129,13 @@ export const callLogLimits = { entries: 100, keepSeconds: 90 * 86400 };
 const logKey = (householdID: string) => `call-log:${householdID}`;
 type CallLog = { entries: CallLogEntry[] };
 
-/** How `call` reads in Call history, or nothing for a call the bedside wasn't on. */
+/** How `call` reads in Call history, or nothing for a call the bedside wasn't on. A call to the bedside that rang a family
+ * member instead while it was away reads as the bedside's, forwarded to them. */
 export function callLogEntry(house: Household, call: Call): CallLogEntry | undefined {
-  const bedside = house.members.find(m => m.role === "bedside" && [call.from, call.to].includes(m.id));
+  const bedside = call.forwarded !== undefined ? house.members.find(m => m.role === "bedside")
+    : house.members.find(m => m.role === "bedside" && [call.from, call.to].includes(m.id));
   if (!bedside) return undefined;
-  const outgoing = call.from === bedside.id;
+  const outgoing = call.forwarded === undefined && call.from === bedside.id;
   const member = call.phone ? undefined : house.members.find(m => m.id === (outgoing ? call.to : call.from));
   const number = call.phone?.callerNumber;
   // The name the call started with. Calls from before it was kept are named as Porch names them now.
@@ -147,7 +151,8 @@ export function callLogEntry(house: Household, call: Call): CallLogEntry | undef
     ...(member ? { memberID: member.id } : {}), ...(number ? { number } : {}), mode: call.mode, ...(call.kind === "dropIn" ? { dropIn: true } : {}),
     startedAt: call.createdAt, ...(call.acceptedAt !== undefined ? { answeredAt: call.acceptedAt } : {}),
     ...(endedAt !== undefined && outcome !== "ringing" && outcome !== "ongoing" ? { endedAt } : {}), outcome,
-    ...(outgoing && outcome === "missed" ? { reached: call.receivedAt !== undefined } : {}) };
+    ...(outgoing && outcome === "missed" ? { reached: call.receivedAt !== undefined } : {}),
+    ...(call.forwarded !== undefined ? { forwardedTo: call.forwarded } : {}) };
 }
 
 /** Adds a finished call to the household's history. Each call is recorded once; the oldest drop off. The whole

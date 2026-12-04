@@ -45,7 +45,10 @@ export type Invite = { id: string; secretHash: string; name: string; permissions
 export type Call = { id: string; from: string; to: string; toCallID?: string; mode: Mode; kind: "call" | "dropIn"; state: "pending" | "accepted" | "ended"; createdAt: number; receivedAt?: number; announcedAt?: number; acceptedAt?: number; expiresAt: number; reason?: string; phone?: InboundPhone;
   guests?: PhoneGuest[]; porchGuests?: PorchGuest[]; left?: Record<string, number>; endedAt?: number; endedBy?: string; peerName?: string;
   /** Live translation on this call (translation.ts). Every call starts without it. */
-  translation?: CallTranslation; everyCall?: { verified: boolean } };
+  translation?: CallTranslation; everyCall?: { verified: boolean };
+  /** A call to the bedside that rang a family member instead while it was away (away.ts): the name Porch gave them when
+   * it started, for call history. `to` is that family member. */
+  forwarded?: string };
 /** A family member rung into a call with the bedside, such as a brother joining Mom and Ethan with video. `id` names
  * this invitation: their phone treats it as an incoming call of its own, which answering joins to the same room.
  * `group`: rung by a bedside key that calls two people at once, from the moment the call started (group-calls.ts). */
@@ -74,6 +77,10 @@ export type PhoneDropIn = { number: string; name: string };
 /** Every call to the bedside drops in, approved or not, while this is set: the member who turned it on, and when. A
  * caregiver turns it on with the PIN typed again; any caregiver turns it off. It is only kept while `dropInEnabled`. */
 export type EveryCall = { by: string; at: number };
+/** While this is set, calls to the bedside ring `to`, a family member, instead: phone calls to the Porch number and
+ * Porch calls from the rest of the family. Drop-ins are off. A caregiver set it (`by`, `at`) with the PIN; it ends at
+ * `until`, or when a caregiver or `to` ends it, and unset `until` lasts until then (see away.ts). */
+export type Away = { to: string; by: string; at: number; until?: number };
 /** A caller ID that tried to ring the bedside while unknown callers were blocked, until a caregiver allows or clears it. */
 export type BlockedCaller = { number: string; firstCallAt: number; lastCallAt: number; calls: number };
 /** A number a caregiver allowed to ring the bedside although it isn't saved on the keypad. */
@@ -102,6 +109,7 @@ export type BedsideLanguage = (typeof bedsideLanguages)[number];
 export type Household = { id: string; name: string; createdAt?: number; dropInEnabled: boolean; members: Member[]; invites: Invite[]; call?: Call; messagesEnabled?: boolean; inbox?: InboxEntry[]; outbox?: OutboxEntry[]; texts?: TextEntry[]; purgeAt?: number; phoneDropIns?: PhoneDropIn[]; ringSeconds?: number; speechVoices?: Record<string, string | null>; speechUsage?: SpeechUsage; bedsideLanguage?: BedsideLanguage;
   blockUnknownCallers?: boolean; keypadNumbers?: string[]; allowedCallers?: AllowedCaller[]; blockedCallers?: BlockedCaller[]; porchNumber?: PorchNumber; phoneSetup?: PhoneSetup; numberFromSetup?: boolean; shareAttendance?: boolean; attendanceSince?: number;
   everyCall?: EveryCall;
+  away?: Away;
   /** The bedside's desk phone as it last reported it, and whether caregivers were told it's out (bedside-phone.ts). */
   bedsidePhone?: BedsidePhone;
   /** Family voices taken out of use and still to delete from ElevenLabs, and voices made on one UTC day (see voices.ts). */
@@ -245,6 +253,13 @@ export function publicEveryCall(house: Household) {
   const { by, at } = house.everyCall!;
   const member = house.members.find(m => m.id === by);
   return { by: member ? displayName(member) : "A caregiver", at, ...(member?.role === "bedside" ? { atBedside: true } : {}) };
+}
+/** The family member calls to the bedside ring now, while it's away: nobody once `until` has passed or they've left the
+ * family, whether or not that's been noticed and saved yet. */
+export function awayTarget(house: Household, now: number): Member | undefined {
+  const away = house.away;
+  if (!away || (away.until !== undefined && away.until <= now)) return undefined;
+  return house.members.find(m => m.id === away.to && m.role === "family" && !m.revoked);
 }
 /** Whether a family member may drop in on the bedside with this kind of call. */
 export function mayDropIn(house: Household, member: Member, mode: Mode): boolean {

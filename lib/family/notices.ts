@@ -1,11 +1,12 @@
 import { bedsideDevice, displayName, displayPhone, mutate, phoneDropIn, type Call, type Household, type Member } from "./household.ts";
+import type { AwayChange } from "./away.ts";
 import { forgetRegistration, sendNoticePush, type CaregiverNotice, type PushResult, type VoIPRegistration } from "./push.ts";
 import type { FamilyStore } from "./store.ts";
 import { phoneNoticeAfter, roughly, type PhoneNotice } from "./bedside-phone.ts";
 
 /** Notices to caregivers' phones while every call drops in (see `everyCall` in household.ts). */
 export type NoticeDependencies = { sendNotice?: (device: VoIPRegistration, notice: CaregiverNotice) => Promise<PushResult> };
-type Notice = { title: string; body: string } & ({ type: "everyCall" } | { type: "callNotice"; callID: string } | { type: "phone"; state: "out" | "back" });
+type Notice = { title: string; body: string } & ({ type: "everyCall" } | { type: "away" } | { type: "callNotice"; callID: string } | { type: "phone"; state: "out" | "back" });
 
 function bedsideName(house: Household) {
   const bedside = house.members.find(m => m.role === "bedside" && !m.revoked);
@@ -74,4 +75,26 @@ export async function noticePhone(store: FamilyStore, house: Household, notice: 
   const to = new Set(notice.to);
   await send(store, house, caregivers(house).filter(m => to.has(m.id)), { type: "phone", state: "back",
     title: `${name}’s phone is connected again`, body: `Back after ${roughly(notice.outFor)}.` }, dependencies);
+}
+
+/** Tells caregivers, and the people calls go to before and after, that the bedside's calls go somewhere else now, or ring
+ * it again. Whoever made the change already knows. Only a change of who takes the calls is news, not of until when. */
+export async function noticeAway(store: FamilyStore, house: Household, change: AwayChange, dependencies: NoticeDependencies) {
+  const { before, after, by } = change;
+  if (after && before?.to === after.to) return;
+  if (!after && !before) return;
+  const name = bedsideName(house);
+  const who = (id?: string) => house.members.find(m => m.id === id);
+  const atBedside = by?.role === "bedside";
+  const tellable = (m?: Member): m is Member => !!m && m.role === "family" && !m.revoked && !!m.alerts && m.id !== by?.id;
+  const recipients = [...caregivers(house), who(before?.to), who(after?.to)].filter(tellable).filter((m, i, all) => all.findIndex(o => o.id === m.id) === i);
+  if (after) {
+    const target = who(after.to)!;
+    const body = atBedside ? `Set at ${name}’s ${bedsideDevice(house)}.` : `${displayName(by!)} set ${name} away.`;
+    await Promise.all(recipients.map(m => send(store, house, [m], { type: "away", body,
+      title: m.id === target.id ? `${name}’s calls ring you` : `${name}’s calls go to ${displayName(target)}` }, dependencies)));
+    return;
+  }
+  const body = !by ? "Away is over." : atBedside ? `Ended at ${name}’s ${bedsideDevice(house)}.` : `${displayName(by)} ended Away.`;
+  await send(store, house, recipients, { type: "away", title: `Calls ring ${name}’s Porch again`, body }, dependencies);
 }
