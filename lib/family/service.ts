@@ -154,9 +154,10 @@ function snapshot(house: Household, me: Member, now: number, pushable: Pushable 
     ? { id: call.id, title: callTitle(house, call), kind: call.kind, state: call.state, ...(call.acceptedAt !== undefined ? { acceptedAt: call.acceptedAt } : {}) } : undefined;
   // The bedside's desk phone, once it's been out long enough that caregivers were told, until it's back.
   const bedsidePhone = me.role === "family" && me.caregiver ? publicBedsidePhone(house) : undefined;
-  // Drop-ins are off while the bedside is away, so family apps don't offer them. Caregiver screens keep the setting itself
-  // (adminState), which comes back when Away ends.
-  return { householdID: house.id, householdName: house.name, dropInEnabled: house.dropInEnabled && !away, ...(everyCall && !away ? { everyCall } : {}), ...(away ? { away } : {}), messagesEnabled: house.messagesEnabled !== false,
+  // Drop-ins are off while the bedside is away, so family apps don't offer them. Caregiver screens keep the setting itself,
+  // which comes back when Away ends: phones get it in adminState, and the bedside builds its own from this snapshot.
+  const paused = !!away && me.role === "family";
+  return { householdID: house.id, householdName: house.name, dropInEnabled: house.dropInEnabled && !paused, ...(everyCall && !paused ? { everyCall } : {}), ...(away ? { away } : {}), messagesEnabled: house.messagesEnabled !== false,
     // Family phones ring the bedside this long before offering voicemail.
     ringSeconds: ringSeconds(house),
     // The number regular phones call to reach this Porch, which everyone in the family can save. While it's still being

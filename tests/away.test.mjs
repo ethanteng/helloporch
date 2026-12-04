@@ -113,6 +113,9 @@ test('drop-ins are off while away, and every call with them', async () => {
   assert.equal(set.admin.dropInEnabled, true); assert.equal(set.admin.everyCall.by, 'Mom');
   const state = (await f.json('poll', { available: true }, tom.credential)).state;
   assert.equal(state.dropInEnabled, false); assert.equal(state.everyCall, undefined);
+  // The bedside's caregiver mode is built from its own snapshot, so it keeps them too.
+  const atBedside = (await f.json('poll', { available: true }, bedside.credential)).state;
+  assert.equal(atBedside.dropInEnabled, true); assert.equal(atBedside.everyCall.by, 'Mom');
   const refused = await f.send('startCall', { targetID: id(bedside), mode: 'video', kind: 'dropIn' }, tom.credential);
   assert.equal(refused.status, 409);
   assert.deepEqual(await refused.json(), { error: 'Mom is away. Drop-ins are off. Calls go to Linda.', errorCode: 'away' });
