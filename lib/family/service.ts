@@ -594,11 +594,19 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
         return undefined;
       }
       if (awayActions.has(String(action))) {
-        awayChange = applyAwayAction(String(action), house, me, input, now);
-        // Drop-ins are off while away, so one going on ends; a call answered at the bedside goes on.
-        const call = house.call;
-        if (awayTarget(house, now) && call && call.state !== "ended" && call.kind === "dropIn") {
-          finishCall(call, "Drop-in access was changed.", now); cleanupRoom = callRoom(call);
+        // Already over this request: its time came, or the person taking the calls left. Ending it now must not
+        // replace that notice with nothing, and must not refuse the person the banner still offers End to. Anyone
+        // else still has to be a caregiver, and a refusal leaves the stored away for the next check-in to finish.
+        const finished = action === "endAway" && over && (isCaregiver(me) || over.to === me.id);
+        if (!finished) {
+          const change = applyAwayAction(String(action), house, me, input, now);
+          // Setting it again after it finished still has to tell whoever the calls just left.
+          awayChange = change.after ? { ...change, before: change.before ?? over } : change.before ? change : awayChange;
+          // Drop-ins are off while away, so one going on ends; a call answered at the bedside goes on.
+          const call = house.call;
+          if (awayTarget(house, now) && call && call.state !== "ended" && call.kind === "dropIn") {
+            finishCall(call, "Drop-in access was changed.", now); cleanupRoom = callRoom(call);
+          }
         }
         return undefined;
       }

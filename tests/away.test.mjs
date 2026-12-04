@@ -244,6 +244,29 @@ test('Away ends by itself on time: calls ring the bedside again, and people are 
     [[id(linda), 'Calls ring Mom’s Porch again', 'Away is over.'], [id(tom), 'Calls ring Mom’s Porch again', 'Away is over.']].sort());
 });
 
+test('ending Away after its time still tells people, and setting it again tells whoever had the calls', async () => {
+  const f = fixture(), bedside = await f.setup();
+  const tom = await f.join(bedside, 'Tom', { caregiver: true }), linda = await f.join(bedside, 'Linda'), lee = await f.join(bedside, 'Lee');
+  for (const [m, n] of [[tom, 'b'], [linda, 'd'], [lee, 'e']]) await f.alerts(m, n);
+  await f.json('setAway', { memberID: id(linda), until: f.now() + 60 }, tom.credential, '123456');
+  f.notices.length = 0;
+  f.advance(60);
+  // The banner can still offer End until the next check-in. Someone else in the family can't clear it.
+  assert.equal((await f.send('endAway', {}, lee.credential)).status, 403);
+  assert.equal(f.house(bedside).away.to, id(linda));
+  assert.deepEqual(f.notices, []);
+  await f.json('endAway', {}, linda.credential);
+  assert.equal(f.house(bedside).away, undefined);
+  assert.deepEqual(f.notices.splice(0).map(n => [n.recipientID, n.title, n.body]).sort(),
+    [[id(linda), 'Calls ring Mom’s Porch again', 'Away is over.'], [id(tom), 'Calls ring Mom’s Porch again', 'Away is over.']].sort());
+  await f.json('setAway', { memberID: id(linda), until: f.now() + 60 }, tom.credential, '123456');
+  f.notices.length = 0;
+  f.advance(60);
+  await f.json('setAway', { memberID: id(lee), until: null }, tom.credential, '123456');
+  assert.deepEqual(f.notices.splice(0).map(n => [n.recipientID, n.title]).sort(),
+    [[id(lee), 'Mom’s calls ring you'], [id(linda), 'Mom’s calls go to Lee']].sort());
+});
+
 test('Away ends when the person taking the calls leaves the family', async () => {
   const f = fixture(), bedside = await f.setup(), tom = await f.join(bedside, 'Tom'), linda = await f.join(bedside, 'Linda');
   await f.json('setAway', { memberID: id(linda), until: null }, bedside.credential, '123456');
