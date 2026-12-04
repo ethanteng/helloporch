@@ -199,8 +199,12 @@ class CaregiverAdmin(private val app: PorchApplication, private val scope: Corou
         try {
             app.service(credential).send(action, values, pin = code).also { response ->
                 app.coordinator.update(response)
-                if (remote != null) response.admin?.let { remoteState = it; if (!locked) RemoteCaregiverSession.shared.household = it }
-                else noteQueueChange(action, values)
+                if (remote != null) {
+                    // endAway answers without caregiver details, since the person taking the calls can end it too.
+                    // Forget it here, or this phone's copy keeps showing Away until a later PIN check.
+                    val admin = response.admin ?: remoteState?.takeIf { action == "endAway" }?.copy(away = null)
+                    if (admin != null) { remoteState = admin; if (!locked) RemoteCaregiverSession.shared.household = admin }
+                } else noteQueueChange(action, values)
             }
         } catch (e: FamilyServiceException) {
             // A changed PIN, withdrawn approval or too many wrong PINs ends a phone's caregiver mode. A PIN typed again
