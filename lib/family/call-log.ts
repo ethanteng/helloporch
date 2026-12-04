@@ -132,7 +132,7 @@ type CallLog = { entries: CallLogEntry[] };
 /** How `call` reads in Call history, or nothing for a call the bedside wasn't on. A call to the bedside that rang a family
  * member instead while it was away reads as the bedside's, forwarded to them. */
 export function callLogEntry(house: Household, call: Call): CallLogEntry | undefined {
-  const bedside = call.forwarded !== undefined ? house.members.find(m => m.role === "bedside")
+  const bedside = call.forwarded !== undefined ? house.members.find(m => m.role === "bedside" && !m.revoked) ?? house.members.find(m => m.role === "bedside")
     : house.members.find(m => m.role === "bedside" && [call.from, call.to].includes(m.id));
   if (!bedside) return undefined;
   const outgoing = call.forwarded === undefined && call.from === bedside.id;

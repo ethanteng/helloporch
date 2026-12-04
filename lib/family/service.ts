@@ -749,9 +749,9 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
         // While the bedside is away, family calls to it ring the person taking its calls instead, as an ordinary call:
         // drop-ins are off. That person's own calls still ring the bedside.
         const away = me.role === "family" && target.role === "bedside" ? awayTarget(house, now) : undefined;
+        if (away && input.kind === "dropIn") throw new FamilyError(`${displayName(target)} is away. Drop-ins are off. Calls go to ${displayName(away)}.`, 409, "away");
         if (away && away.id !== me.id) {
           const why = `${displayName(target)} is away.`;
-          if (input.kind === "dropIn") throw new FamilyError(`${why} Drop-ins are off. Calls go to ${displayName(away)}.`, 409, "away");
           if (inDoNotDisturb(away, now)) throw new FamilyError(`${why} ${displayName(away)} isn't taking calls right now.`, 409, doNotDisturbCode);
           if (!online(away, now) && !pushable(away.voip)) throw new FamilyError(`${why} ${displayName(away)}'s Porch app isn't ready.`, 409, "offline");
           me.seenAt = now;
@@ -768,7 +768,8 @@ export async function handleFamily(request: Request, dependencies: FamilyDepende
           throw new FamilyError(group && group.length > 1 ? "Their Porch apps are not ready." : "Their Porch app is not ready. Ask them to open it and keep it unlocked.", 409, "offline");
         }
         if (input.kind === "dropIn") requireValue(target.role === "bedside" && mayDropIn(house, me, input.mode), "You are not approved for this type of drop-in.", 403);
-        const kind = callKind(house, me, target, input.mode, input.kind, online(target, now));
+        // The person taking the bedside's calls still rings it themselves, but never drops in while it's away.
+        const kind = away ? "call" : callKind(house, me, target, input.mode, input.kind, online(target, now));
         // Family phones call only the bedside, which rings for the caregiver's chosen time.
         const wait = me.role === "family" ? ringSeconds(house, kind) : input.waitSeconds !== undefined ? input.waitSeconds : 45;
         requireValue(typeof wait === "number" && Number.isInteger(wait) && wait >= 5 && wait <= 120, "Choose a waiting time from 5 to 120 seconds.");

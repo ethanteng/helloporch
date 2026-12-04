@@ -148,11 +148,14 @@ test('a family call to the bedside rings the person taking its calls, named for 
   assert.deepEqual(history.map(c => [c.direction, c.via, c.name, c.outcome, c.forwardedTo]), [['incoming', 'porch', 'Tom', 'answered', 'Linda']]);
 });
 
-test('the person taking the calls still rings the bedside themselves', async () => {
-  const f = fixture(), bedside = await f.setup(), linda = await f.join(bedside, 'Linda');
+test('the person taking the calls still rings the bedside themselves, but never drops in', async () => {
+  const f = fixture(), bedside = await f.setup(), linda = await f.join(bedside, 'Linda', { permissions: { audio: true, video: true } });
   await f.json('setAway', { memberID: id(linda), until: null }, bedside.credential, '123456');
+  await f.json('poll', { available: true }, bedside.credential);
+  assert.equal((await f.send('startCall', { targetID: id(bedside), mode: 'voice', kind: 'dropIn' }, linda.credential)).status, 409);
+  // Approved to drop in, and the bedside is open, yet it rings for an answer.
   const call = (await f.json('startCall', { targetID: id(bedside), mode: 'voice', kind: 'call' }, linda.credential)).state.call;
-  assert.equal(call.to, id(bedside)); assert.equal(call.forwarded, undefined);
+  assert.equal(call.to, id(bedside)); assert.equal(call.forwarded, undefined); assert.equal(call.kind, 'call');
 });
 
 test('a call to someone on Do Not Disturb or out of reach is turned down, as for any call that can’t ring', async () => {
