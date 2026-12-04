@@ -3,6 +3,7 @@ package com.ethanteng.helloporch.core
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -33,6 +34,23 @@ class ContractFixtureTest {
         // An answered call has no time limit: Number.MAX_SAFE_INTEGER, more than 32 bits.
         val answered = snapshot("family-answered-call")
         assertEquals("accepted", answered.call?.state); assertEquals(9007199254740991L, answered.call?.expiresAt)
+    }
+
+    /** Mom is away with her calls going to Lee until a day later, and Lee's Android phone rings with Ethan's video call
+     * for her: an ordinary call, with no drop-ins meanwhile. */
+    @Test fun aForwardedCallDecodes() {
+        val ringing = snapshot("family-forwarded-call")
+        assertEquals(BedsideAway(toID = ringing.me.id, to = "Lee", until = 1800087000, by = "Ethan", at = 1800000600), ringing.away)
+        assertEquals("Calls ring you", ringing.away?.status(ringing.me.id))
+        val call = ringing.call
+        assertEquals(ForwardedCall("Mom", "Lee"), call?.forwarded)
+        assertEquals("For Mom", call?.forwarded?.note)
+        assertEquals(ringing.me.id, call?.to); assertEquals("call", call?.kind); assertEquals("porch", call?.source)
+        assertEquals("Ethan", call?.callerName); assertEquals(NativeCall.Mode.VIDEO, call?.mode)
+        assertFalse(ringing.dropInEnabled)
+        assertEquals(emptyList(), ringing.dropInModes, "Drop in is off while away")
+        assertNull(CallGuestRules.bedsideID(call!!, ringing.me.id), "no bedside to add people or translate for")
+        assertFalse(CallGuestRules.withBedside(call))
     }
 
     @Test fun caregiverStateAndErrorsDecode() {

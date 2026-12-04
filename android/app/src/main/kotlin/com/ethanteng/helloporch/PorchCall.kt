@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.ethanteng.helloporch.core.BedsideLanguage
 import com.ethanteng.helloporch.core.CallContact
+import com.ethanteng.helloporch.core.CallGuestRules
 import com.ethanteng.helloporch.core.CallInactivityTimer
 import com.ethanteng.helloporch.core.CallPreferences
 import com.ethanteng.helloporch.core.CallSlots
@@ -87,17 +88,24 @@ class PorchCall(
     var video by mutableStateOf(session?.call?.mode == NativeCall.Mode.VIDEO && !phoneOnly); private set
     val role = session?.credential?.role ?: PorchExperience.BEDSIDE
     private val peerID = session?.peerID
-    /** Someone calling the household's Porch number from a regular phone, which the bedside answered. */
+    /** Someone calling the household's Porch number from a regular phone, which the bedside answered, or which a family
+     * phone answered while the bedside is away. */
     private val inboundPhone = session?.call?.source == "phone"
+    /** A call to the bedside that rang a family member instead while it was away. Neither end has the bedside on it. */
+    private val forwarded = session?.call?.forwarded
+    /** On the phone that took a forwarded call, who it's for, under the caller: "For Mom". */
+    val note: String? = forwarded?.takeIf { session?.call?.to == session?.credential?.deviceID }?.note
+    /** Who's on the other end: on the phone that placed a forwarded call, whoever it rang instead; otherwise `name`. */
+    private val peerName = forwarded?.takeIf { note == null }?.to ?: name
     /** The number the bedside tries when Porch isn't answered. */
     private val phoneNumber = contact?.phoneNumber?.takeIf { role == PorchExperience.BEDSIDE && !inboundPhone }
     private val scope = MainScope()
     /** Family on a Porch call with the bedside can ring in another family member. Someone rung in can't add anyone. */
-    val guests: CallGuests? = session?.takeIf { it.credential.role == PorchExperience.FAMILY && it.call.source != "phone" && it.call.guest != true }
+    val guests: CallGuests? = session?.takeIf { it.credential.role == PorchExperience.FAMILY && CallGuestRules.withBedside(it.call) }
         ?.let { CallGuests(app, it, scope) { room } }
     /** Live translation on a Porch call between family and the bedside: the family member on the call turns it on
      * when they need it, and the bedside shows what the translator says to it. */
-    val translation: CallTranslation? = session?.takeIf { it.call.source != "phone" && it.call.guest != true }
+    val translation: CallTranslation? = session?.takeIf { CallGuestRules.withBedside(it.call) }
         ?.let { CallTranslation(app, it, scope, { room }, name) }
     /** On the bedside, someone who left a call that goes on, for a few seconds. */
     private var leftNotice: String? = null
@@ -481,13 +489,16 @@ class PorchCall(
         } else if (mediaReady && !hasConnectedPeer && !accepted && !switchingToPhone) ringback.start()
         status = when {
             peers.isNotEmpty() -> if (!mediaReady) text("Connecting audio…") else connectedStatus(if (video) ConnectedCall.VIDEO else ConnectedCall.VOICE)
-            accepted -> text("Connecting with %@…", name)
+            accepted -> text("Connecting with %@…", peerName)
             phoneNumber != null -> text("Trying %@ on Porch…\nTheir phone will ring if Porch isn't answered.", name)
+            // Ringing whoever takes the bedside's calls while it's away: "Calling Lee for Mom…".
+            forwarded != null -> forwarded.calling
             else -> text("Calling %@ on Porch…", name)
         }
         if (video) {
-            // An added phone has no video, so it gets no tile. Family see Mom first; the bedside sees whoever the call is with.
-            val first = if (role == PorchExperience.BEDSIDE) peerID else bedsidePerson()?.id ?: peerID
+            // An added phone has no video, so it gets no tile. Family see Mom first; the bedside sees whoever the call is with,
+            // and so does either end of a call forwarded while the bedside is away, which it isn't on.
+            val first = if (role == PorchExperience.BEDSIDE || forwarded != null) peerID else bedsidePerson()?.id ?: peerID
             tiles = peers.filter { it.kind != Participant.Kind.SIP }
                 .sortedBy { if (it.identity?.value == first) 0 else 1 }
                 .map { peer -> Tile(peer.identity?.value.orEmpty(), peer.name.orEmpty(), videoOf(peer)) }
@@ -552,7 +563,8 @@ class PorchCall(
     private fun addedPeople(peers: List<Participant>) {
         guests?.refresh(peers)
         val session = session ?: return
-        if (!hasConnectedPeer || inboundPhone) return
+        // A forwarded call never had the bedside on it, so it can't have left.
+        if (!hasConnectedPeer || inboundPhone || forwarded != null) return
         if (role == PorchExperience.BEDSIDE) {
             val call = app.coordinator.state(session.credential)?.call?.takeIf { it.id == callID }
             val lines = bedsideLines(peers, call) + listOfNotNull(leftNotice)
@@ -659,8 +671,9 @@ class PorchCall(
         }
     }
 
+    /** A family phone answers a phone call only while the bedside is away, and goes back to Porch, not the clock. */
     private fun finishPhoneCall() =
-        finish(text(if (hasConnectedPeer) "Call ended. Returning to the clock…" else "The phone call ended before it was answered."))
+        finish(if (hasConnectedPeer) returning("Call ended.") else text("The phone call ended before it was answered."))
 
     /**
      * Porch wasn't answered, so the bedside calls their phone, in iOS's order (`switchToPhone`): the Porch call ends as

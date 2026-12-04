@@ -99,6 +99,8 @@ enum class BedsideLanguage(val code: String) {
         fun fromCode(code: String?): BedsideLanguage? = entries.firstOrNull { it.code == code }
 
         private val simplifiedStrings = mapOf(
+            // Away: where calls go while the bedside is away, and until when.
+            "Calls go to %@" to "来电转给%@", "Until %@" to "到%@为止",
             "%@ didn't answer." to "%@没有接听。", "%@ isn't available right now." to "%@现在无法接听。",
             "Leave a message for %@" to "给%@留言", "Speak after the beep." to "请在嘀声后说话。", "Recording your message…" to "正在录制留言…", "Finishing your message…" to "正在处理留言…",
             "Send message" to "发送留言", "Don't send" to "不发送", "Press %@ when you're finished." to "说完后请按 %@。",
@@ -176,6 +178,8 @@ enum class BedsideLanguage(val code: String) {
         )
 
         private val cantoneseStrings = mapOf(
+            // Away: where calls go while the bedside is away, and until when.
+            "Calls go to %@" to "來電轉畀%@", "Until %@" to "到%@為止",
             "%@ didn't answer." to "%@冇接聽。", "%@ isn't available right now." to "%@而家未能接聽。",
             "Leave a message for %@" to "留言畀%@", "Speak after the beep." to "請喺嘟一聲之後講。", "Recording your message…" to "錄緊留言…", "Finishing your message…" to "處理緊留言…",
             "Send message" to "傳送留言", "Don't send" to "唔傳送", "Press %@ when you're finished." to "講完請按 %@。",
@@ -253,6 +257,8 @@ enum class BedsideLanguage(val code: String) {
         )
 
         private val spanishStrings = mapOf(
+            // Away: where calls go while the bedside is away, and until when.
+            "Calls go to %@" to "Las llamadas van a %@", "Until %@" to "Hasta %@",
             "%@ didn't answer." to "%@ no ha contestado.", "%@ isn't available right now." to "%@ no está disponible ahora.",
             "Leave a message for %@" to "Deje un mensaje para %@", "Speak after the beep." to "Hable después del pitido.", "Recording your message…" to "Grabando su mensaje…", "Finishing your message…" to "Terminando su mensaje…",
             "Send message" to "Enviar mensaje", "Don't send" to "No enviar", "Press %@ when you're finished." to "Pulse %@ cuando termine.",
@@ -330,6 +336,8 @@ enum class BedsideLanguage(val code: String) {
         )
 
         private val tagalogStrings = mapOf(
+            // Away: where calls go while the bedside is away, and until when.
+            "Calls go to %@" to "Napupunta kay %@ ang mga tawag", "Until %@" to "Hanggang %@",
             "%@ didn't answer." to "Hindi po sumagot si %@.", "%@ isn't available right now." to "Hindi po makasagot si %@ ngayon.",
             "Leave a message for %@" to "Mag-iwan ng mensahe para kay %@", "Speak after the beep." to "Magsalita po pagkatapos ng beep.", "Recording your message…" to "Nire-record ang inyong mensahe…", "Finishing your message…" to "Tinatapos ang inyong mensahe…",
             "Send message" to "Ipadala ang mensahe", "Don't send" to "Huwag ipadala", "Press %@ when you're finished." to "Pindutin po ang %@ kapag tapos na kayo.",
@@ -407,6 +415,8 @@ enum class BedsideLanguage(val code: String) {
         )
 
         private val koreanStrings = mapOf(
+            // Away: where calls go while the bedside is away, and until when.
+            "Calls go to %@" to "전화는 %@에게 연결돼요", "Until %@" to "%@까지",
             "%@ didn't answer." to "%@에게서 응답이 없어요.", "%@ isn't available right now." to "지금은 %@에게 연결할 수 없어요.",
             "Leave a message for %@" to "%@에게 메시지 남기기", "Speak after the beep." to "삐 소리가 나면 말씀하세요.", "Recording your message…" to "메시지 녹음 중…", "Finishing your message…" to "메시지 마무리 중…",
             "Send message" to "메시지 보내기", "Don't send" to "보내지 않기", "Press %@ when you're finished." to "다 말씀하시면 %@ 키를 누르세요.",
@@ -484,6 +494,8 @@ enum class BedsideLanguage(val code: String) {
         )
 
         private val hebrewStrings = mapOf(
+            // Away: where calls go while the bedside is away, and until when.
+            "Calls go to %@" to "השיחות מועברות אל %@", "Until %@" to "עד %@",
             "%@ didn't answer." to "השיחה אל %@ לא נענתה.", "%@ isn't available right now." to "אי אפשר להשיג את %@ כרגע.",
             "Leave a message for %@" to "הודעה עבור %@", "Speak after the beep." to "דברו אחרי הצפצוף.", "Recording your message…" to "ההודעה מוקלטת…", "Finishing your message…" to "ההודעה נשמרת…",
             "Send message" to "לשלוח את ההודעה", "Don't send" to "לא לשלוח", "Press %@ when you're finished." to "בסיום, לחצו על %@.",
@@ -561,6 +573,8 @@ enum class BedsideLanguage(val code: String) {
         )
 
         private val traditionalStrings = mapOf(
+            // Away: where calls go while the bedside is away, and until when.
+            "Calls go to %@" to "來電轉給%@", "Until %@" to "到%@為止",
             "%@ didn't answer." to "%@沒有接聽。", "%@ isn't available right now." to "%@現在無法接聽。",
             "Leave a message for %@" to "留言給%@", "Speak after the beep." to "請在嗶聲後說話。", "Recording your message…" to "正在錄製留言…", "Finishing your message…" to "正在處理留言…",
             "Send message" to "傳送留言", "Don't send" to "不要傳送", "Press %@ when you're finished." to "說完後請按 %@。",

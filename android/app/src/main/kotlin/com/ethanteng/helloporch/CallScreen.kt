@@ -124,6 +124,8 @@ fun CallScreen(app: PorchApplication, call: PorchCall) = LargeType {
             Column(Modifier.fillMaxWidth().padding(end = if (call.localTrack != null) selfWidth + 16.dp else 0.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(call.name, color = CallColors.text, fontSize = 40.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                // Who a forwarded call is for: "For Mom".
+                call.note?.let { Text(it, color = CallColors.secondary, fontSize = 17.sp, textAlign = TextAlign.Center) }
                 // Even digits, so the call's time doesn't jiggle as it counts.
                 Text(call.status, color = CallColors.text, fontSize = 17.sp, textAlign = TextAlign.Center, style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
                 // Who this phone is ringing in or dialing, and how it went.

@@ -252,7 +252,7 @@ class CaregiverAdmin(private val app: PorchApplication, private val scope: Corou
     fun state(links: FamilyLinks): FamilyAdminState? = if (remote != null) remoteState else links.state?.let {
         FamilyAdminState(it.householdName, it.dropInEnabled, it.people.filter { person -> person.role == PorchExperience.FAMILY },
             it.messagesEnabled, waitingMessages(it.messages), waitingTexts(it.texts), it.phoneDropIns, it.invitations, it.callScreening, it.shareAttendance,
-            everyCall = it.everyCall)
+            everyCall = it.everyCall, away = it.away)
     }
 
     /** `releaseMessage` and `removeMessage` (and the text actions) don't send a new snapshot. Remember the one id the
@@ -419,6 +419,8 @@ private fun CaregiverList(app: PorchApplication, admin: CaregiverAdmin, links: F
                     // As iOS's list shows it, so a household with drop-ins paused, or open to every call, can tell without
                     // opening the page.
                     CaregiverPage.DROP_IN -> state?.let { DropInMode.of(it).summary }
+                    // Calls going to someone else while the bedside is away, which its page shows first.
+                    CaregiverPage.CALLS -> state?.away?.let { "Away" }
                     CaregiverPage.MESSAGES -> state?.let { messagesSummary(it.messages.orEmpty(), it.texts.orEmpty(), it.messagesEnabled) }
                     else -> null
                 }

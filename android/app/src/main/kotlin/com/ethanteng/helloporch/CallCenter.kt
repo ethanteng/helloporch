@@ -111,7 +111,7 @@ class CallCenter(private val app: PorchApplication) {
             ringing != null && ringing.familyPhone -> {
                 NotificationManagerCompat.from(app).cancel(CallNotifications.ONGOING)
                 CallService.show(app, CallNotifications.INCOMING,
-                    CallNotifications.incoming(app, ringing.call.id, ringing.name, ringing.video, ringing.call.expiresAt, quiet = true),
+                    CallNotifications.incoming(app, ringing.call.id, ringing.ringName, ringing.video, ringing.call.expiresAt, quiet = true),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
             }
             else -> CallService.stop(app)
@@ -124,7 +124,7 @@ class CallCenter(private val app: PorchApplication) {
         val ringing = incoming?.takeIf { it.familyPhone } ?: return
         NotificationManagerCompat.from(app).cancel(CallNotifications.ONGOING)
         CallService.show(app, CallNotifications.INCOMING,
-            CallNotifications.incoming(app, ringing.call.id, ringing.name, ringing.video, ringing.call.expiresAt, quiet = true),
+            CallNotifications.incoming(app, ringing.call.id, ringing.ringName, ringing.video, ringing.call.expiresAt, quiet = true),
             serviceTypes(withMicrophone = true))
     }
 
@@ -148,7 +148,8 @@ class CallCenter(private val app: PorchApplication) {
                 if (busy || !app.onScreen || !app.screenReady) continue
                 rang.addLast(call.id)
                 while (rang.size > 32) rang.removeFirst()
-                ring(call, link.credential, name = call.callerName, photo = null, contact = null)
+                // A phone caller, forwarded here while the bedside is away, shows their number as people write it.
+                ring(call, link.credential, name = call.callerTitle(::displayNumber), photo = null, contact = null)
             }
             return
         }

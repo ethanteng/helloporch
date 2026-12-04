@@ -47,6 +47,8 @@ import kotlinx.serialization.json.JsonPrimitive
 class SystemCalls(private val app: PorchApplication) {
     private class Ringing(val callID: String, val credential: FamilyCredential, val notification: Notification, var expiresAt: Long) {
         var job: Job? = null
+        /** Someone calling the Porch number, as a check-in showed it. A family phone rings for one while the bedside is away. */
+        var phone = false
     }
 
     private class Pending(val callID: String, val credential: FamilyCredential, val name: String, val video: Boolean, val expiresAt: Long)
@@ -168,6 +170,7 @@ class SystemCalls(private val app: PorchApplication) {
                     return
                 }
                 call.expiresAt = current.expiresAt
+                call.phone = current.source == "phone"
                 lastSuccess = SystemClock.elapsedRealtime()
             } catch (e: CancellationException) {
                 throw e
@@ -179,8 +182,10 @@ class SystemCalls(private val app: PorchApplication) {
             }
             if (nowSeconds() >= call.expiresAt) {
                 stop(call)
-                // A family phone leaves an unanswered call to the bedside's own wait, which may try their phone next.
-                if (call.credential.role == PorchExperience.BEDSIDE) app.scope.launch { endMissed(call.callID, call.credential) }
+                // A family phone leaves an unanswered call from the bedside to the bedside's own wait, which may try their
+                // phone next. Someone calling the Porch number, forwarded here while the bedside is away, is turned away
+                // as the bedside would, so they reach voicemail without waiting on the server's own check.
+                if (call.credential.role == PorchExperience.BEDSIDE || call.phone) app.scope.launch { endMissed(call.callID, call.credential) }
                 return
             }
             delay(1_000)
@@ -201,9 +206,20 @@ class SystemCalls(private val app: PorchApplication) {
             return
         }
         stop(call)
+        // Someone calling the Porch number keeps ringing until the server hears, so that's tried twice, as Porch's own
+        // incoming screen does. A call already gone counts as ended.
+        val phone = call.phone || app.coordinator.links.value.state(call.credential)?.call?.takeIf { it.id == callID }?.source == "phone"
         app.scope.launch {
-            try { app.service(call.credential).send("endCall", mapOf("callID" to JsonPrimitive(callID))) }
-            catch (e: CancellationException) { throw e } catch (_: Exception) {}
+            repeat(if (phone) 2 else 1) {
+                try {
+                    app.service(call.credential).send("endCall", mapOf("callID" to JsonPrimitive(callID)))
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: FamilyServiceException) {
+                    if (e.status == 404) return@launch
+                } catch (_: Exception) {}
+            }
         }
     }
 

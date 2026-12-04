@@ -74,6 +74,7 @@ import com.ethanteng.helloporch.core.CallTone
 import com.ethanteng.helloporch.core.FamilyLinks
 import com.ethanteng.helloporch.core.PorchExperience
 import java.time.Instant
+import java.time.ZoneId
 import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -130,18 +131,20 @@ fun CaregiverScreenContent(app: PorchApplication, admin: CaregiverAdmin, links: 
 
 // MARK: Calls
 
-private enum class CallsScreen { HISTORY, BLOCKED }
+private enum class CallsScreen { HISTORY, BLOCKED, AWAY }
 
-/** The Calls page, or call history or blocked numbers opened from it in its place. */
+/** The Calls page, or call history, blocked numbers or Away opened from it in its place. */
 @Composable
 fun CallsPages(app: PorchApplication, admin: CaregiverAdmin, links: FamilyLinks, onBack: (() -> Unit)?) {
     var screen by rememberSaveable { mutableStateOf<CallsScreen?>(null) }
     LaunchedEffect(screen) { if (screen != null) admin.refresh() }
     when (screen) {
         null -> FormScreen(CaregiverPage.CALLS.title(admin.onBedside), navigation = onBack?.let { back -> { TextButton(onClick = back) { Text("Back") } } }) {
-            CallsPage(app, admin, links, onHistory = { screen = CallsScreen.HISTORY }, onBlocked = { screen = CallsScreen.BLOCKED })
+            CallsPage(app, admin, links, onHistory = { screen = CallsScreen.HISTORY }, onBlocked = { screen = CallsScreen.BLOCKED },
+                onAway = { screen = CallsScreen.AWAY })
         }
         CallsScreen.HISTORY -> CallHistoryScreen(app, admin, onDone = { screen = null })
+        CallsScreen.AWAY -> AwayScreen(app, admin, links, onDone = { screen = null })
         CallsScreen.BLOCKED -> BlockedNumbersScreen(admin, links, onDone = { screen = null })
     }
 }
@@ -150,7 +153,7 @@ fun CallsPages(app: PorchApplication, admin: CaregiverAdmin, links: FamilyLinks,
  * household; phone fallback, leaving a message and hanging up after silence are the tablet's own. Changes apply at once.
  * A family phone, as on iOS, sets who can ring and sees call history; the rest is set on the bedside. */
 @Composable
-private fun CallsPage(app: PorchApplication, admin: CaregiverAdmin, links: FamilyLinks, onHistory: () -> Unit, onBlocked: () -> Unit) {
+private fun CallsPage(app: PorchApplication, admin: CaregiverAdmin, links: FamilyLinks, onHistory: () -> Unit, onBlocked: () -> Unit, onAway: () -> Unit) {
     val snapshot = admin.snapshot(links)
     val name = admin.state(links)?.householdName ?: "your loved one"
     val screening = admin.state(links)?.callScreening
@@ -164,6 +167,14 @@ private fun CallsPage(app: PorchApplication, admin: CaregiverAdmin, links: Famil
     }
     val ringRange = CallPreferences.voicemailRange
     CaregiverGroup("Calls to $name") {
+        // Whether the bedside's calls ring someone else while it's away, and until when.
+        val away = admin.state(links)?.away
+        CaregiverRow(onClick = onAway) {
+            Text("Away", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(away?.summary(Instant.now(), ZoneId.systemDefault(), ::awayClock) ?: "Off", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HorizontalDivider()
         if (admin.onBedside) {
             StepperRow("Ring before voicemail", if (snapshot == null) "–" else duration(ring),
                 onMinus = (snapshot != null && !admin.busy && ring - 5 >= ringRange.first).then { changeRing(ring - 5) },

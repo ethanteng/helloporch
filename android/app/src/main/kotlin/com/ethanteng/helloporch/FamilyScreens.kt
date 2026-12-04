@@ -94,12 +94,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ethanteng.helloporch.core.BedsideAttendance
+import com.ethanteng.helloporch.core.BedsideAway
+import androidx.compose.ui.platform.testTag
 import com.ethanteng.helloporch.core.FamilyCredential
 import com.ethanteng.helloporch.core.FamilyInvitation
 import com.ethanteng.helloporch.core.FamilyLinks
 import com.ethanteng.helloporch.core.FamilyNames
 import com.ethanteng.helloporch.core.FamilyPerson
-import com.ethanteng.helloporch.core.FamilySnapshot
 import com.ethanteng.helloporch.core.NativeCall
 import com.ethanteng.helloporch.core.PorchExperience
 import com.ethanteng.helloporch.core.RemoteCaregiverSession
@@ -450,11 +451,13 @@ private fun NameFamily(app: PorchApplication, naming: Naming, onDone: () -> Unit
 }
 
 /** What a family's card says under its bedside's name, as on iOS: why it can't be reached, or how it is, and whether
- * that's someone at the bedside right now. */
+ * that's someone at the bedside right now. While it's away, where its calls go takes the place of how it is. */
 internal fun familyStatus(link: FamilyLinks.Link?): Pair<String, Boolean> {
     if (link?.accessRemoved == true) return "This phone was removed from this family." to false
     link?.error?.let { return it to false }
     val state = link?.state ?: return "Connecting…" to false
+    // Its calls go elsewhere whether or not the bedside is ready, and the household is busy on a call it forwarded.
+    state.away?.let { return (if (state.busy) "On a call" else it.status(state.me.id)) to false }
     val bedside = state.people.firstOrNull { it.role == PorchExperience.BEDSIDE }
     if (bedside == null || !bedside.online) return "Porch isn't ready" to false
     if (state.busy) return "On a call" to false
@@ -463,6 +466,14 @@ internal fun familyStatus(link: FamilyLinks.Link?): Pair<String, Boolean> {
     val now = state.serverTime.toDouble()
     BedsideAttendance.text(attendedAt, now, bedsideDevice(state))?.let { return it to BedsideAttendance.isPresent(attendedAt, now) }
     return "Porch is open" to false
+}
+
+/** Where the bedside's calls go, while it's away and its card says so, with the forwarding phone beside it: not during a
+ * call, and not while the family can't be reached. */
+private fun forwarding(link: FamilyLinks.Link?): BedsideAway? {
+    if (link == null || link.accessRemoved || link.error != null) return null
+    val state = link.state ?: return null
+    return state.away?.takeIf { !state.busy }
 }
 
 /** What a family is called on this phone's screens: what this phone calls it, or its household's name. */
@@ -525,7 +536,7 @@ private fun CallTab(app: PorchApplication, links: FamilyLinks, families: List<Fa
             val several = families.size > 1
             // Every card's call buttons follow the card with the most, so they look alike.
             val columns = families.filter { links.link(it)?.accessRemoved != true }.mapNotNull { links.state(it) }
-                .filter { state -> state.people.any { it.role == PorchExperience.BEDSIDE } }.maxOfOrNull { if (dropIns(it).isEmpty()) 2 else 3 } ?: 2
+                .filter { state -> state.people.any { it.role == PorchExperience.BEDSIDE } }.maxOfOrNull { if (it.dropInModes.isEmpty()) 2 else 3 } ?: 2
             for (family in families) {
                 val link = links.link(family)
                 val state = link?.state
@@ -543,7 +554,12 @@ private fun CallTab(app: PorchApplication, links: FamilyLinks, families: List<Fa
                         val everyCall = state?.everyCall?.takeIf { caregiver }
                         val phone = state?.bedsidePhone?.takeIf { caregiver }
                         val call = state?.bedsideCall?.takeIf { caregiver }
-                        if (state != null && (everyCall != null || phone != null || call != null)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Away shows to caregivers, and to whoever takes the bedside's calls, who can end it too.
+                        val away = state?.away?.takeIf { link.accessRemoved != true && (caregiver || it.ringsMe(state.me.id)) }
+                        if (state != null && (away != null || everyCall != null || phone != null || call != null)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (away != null) AwayBanner(away, state.me.id, busy = working == "${family.deviceID}:endAway") {
+                                act(family, "endAway", emptyMap(), "Calls ring $name’s Porch again")
+                            }
                             if (everyCall != null) EveryCallBanner(everyCall, bedsideDevice(state), busy = working == "${family.deviceID}:turnOffEveryCall") {
                                 act(family, "turnOffEveryCall", emptyMap(), "Every call is off")
                             }
@@ -559,8 +575,13 @@ private fun CallTab(app: PorchApplication, links: FamilyLinks, families: List<Fa
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(name, Modifier.semantics { heading() }, style = porchTitleStyle().copy(fontSize = 24.sp))
                                 familyName?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                                Text(status, style = MaterialTheme.typography.bodyLarge, fontWeight = if (present) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (present) PorchBrand.go else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    // Calls going somewhere else, with the phone that forwards them.
+                                    if (forwarding(link) != null) Icon(painterResource(R.drawable.ic_phone_forwarded), contentDescription = null,
+                                        Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(status, style = MaterialTheme.typography.bodyLarge, fontWeight = if (present) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (present) PorchBrand.go else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                         when {
@@ -568,8 +589,9 @@ private fun CallTab(app: PorchApplication, links: FamilyLinks, families: List<Fa
                             link?.accessRemoved == true -> FormPlainButton("Remove from this phone", onClick = { removing = family.deviceID },
                                 color = MaterialTheme.colorScheme.error, icon = R.drawable.ic_remove_circle)
                             state != null && bedside != null -> {
-                                val enabled = !app.calls.opening && link.error == null && bedside.online && !state.busy
-                                CallButtons(name, enabled, dropIns(state), columns, onCall = { mode, dropIn -> calling(CallRequest(family, bedside, mode, dropIn)) })
+                                // While it's away, calls ring whoever takes them, whether or not the bedside is online.
+                                val enabled = !app.calls.opening && link.error == null && state.canCallBedside(bedside.online)
+                                CallButtons(name, enabled, state.dropInModes, columns, onCall = { mode, dropIn -> calling(CallRequest(family, bedside, mode, dropIn)) })
                             }
                         }
                     }
@@ -641,6 +663,20 @@ private fun EveryCallBanner(everyCall: EveryCallDropIn, bedside: String, busy: B
     }
 }
 
+/** Away: a honey strip at the top of the bedside's card, laid out as Every call's in the phone notice's honey, with until
+ * when, where calls go, and End, which needs no PIN. */
+@Composable
+private fun AwayBanner(away: BedsideAway, myID: String, busy: Boolean, onEnd: () -> Unit) {
+    CaregiverNotice(R.drawable.ic_phone_forwarded, PhoneNoticeColors.icon, away.title(Instant.now(), ZoneId.systemDefault(), ::awayClock),
+        PhoneNoticeColors.title, away.status(myID), PhoneNoticeColors.meta, PhoneNoticeColors.tint, Modifier.testTag("call.away.banner")) {
+        OutlinedButton(onClick = onEnd, Modifier.semantics { contentDescription = "End Away" }, enabled = !busy,
+            border = BorderStroke(1.5.dp, PhoneNoticeColors.dot),
+            colors = ButtonDefaults.outlinedButtonColors(containerColor = PorchBrand.paper, contentColor = PhoneNoticeColors.title)) {
+            Text("End", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
 /** A phone call to the bedside that started while every call drops in: a green dot, who's calling, whether it's dropping in,
  * ringing or for how long it's been on, and End call. The time counts in the server's clock, as of the latest check-in. */
 @Composable
@@ -670,12 +706,6 @@ private fun BedsideCallStrip(call: BedsideCall, serverTime: Long, busy: Boolean,
         }
     }
 }
-
-/** Drop-ins this phone may start: drop-in is on, and approved for it, or every call drops in, when anyone in the family can,
- * with audio or video. */
-private fun dropIns(state: FamilySnapshot): List<NativeCall.Mode> =
-    listOf(NativeCall.Mode.VOICE to state.me.permissions.audio, NativeCall.Mode.VIDEO to state.me.permissions.video)
-        .filter { state.dropInEnabled && (state.everyCall != null || it.second) }.map { it.first }
 
 /** Call, Video and, when it's approved for this phone, Drop in, side by side as on iOS. Approved for both, Drop in asks
  * which. Each gets an equal share of the card, `columns` of them across. Where a title and its icon don't fit side by side,
