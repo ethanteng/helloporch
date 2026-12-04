@@ -121,11 +121,19 @@ class AwayTest {
     }
 
     @Test fun theBedsideWritesTheEndWithItsOwnFormatter() {
-        assertEquals("j", AwayTime.bedsideSkeleton(at(4, 17), now, zone))
-        assertEquals("jmm", AwayTime.bedsideSkeleton(at(4, 17, 30), now, zone))
-        assertEquals("EEEEj", AwayTime.bedsideSkeleton(at(5, 9), now, zone))
-        assertEquals("EEEEj", AwayTime.bedsideSkeleton(at(10, 9), now, zone))
-        assertEquals("MMMMdj", AwayTime.bedsideSkeleton(at(11, 9), now, zone))
+        val english = BedsideLanguage.ENGLISH
+        assertEquals("j", AwayTime.bedsideSkeleton(at(4, 17), now, zone, english, twelveHour = true))
+        assertEquals("jmm", AwayTime.bedsideSkeleton(at(4, 17, 30), now, zone, english, twelveHour = true))
+        assertEquals("EEEEj", AwayTime.bedsideSkeleton(at(5, 9), now, zone, english, twelveHour = true))
+        assertEquals("EEEEj", AwayTime.bedsideSkeleton(at(10, 9), now, zone, english, twelveHour = true))
+        assertEquals("MMMMdj", AwayTime.bedsideSkeleton(at(11, 9), now, zone, english, twelveHour = true))
+    }
+
+    @Test fun onTheHourKoreanAndTwentyFourHourLanguagesKeepTheMinutes() {
+        // As iOS: Korean's weekday pattern would drop the hour's 시, and "9" alone doesn't read as a time on a 24-hour clock.
+        assertEquals("EEEEjmm", AwayTime.bedsideSkeleton(at(5, 9), now, zone, BedsideLanguage.KOREAN, twelveHour = true))
+        assertEquals("EEEEjmm", AwayTime.bedsideSkeleton(at(5, 9), now, zone, BedsideLanguage.SPANISH, twelveHour = false))
+        assertEquals("EEEEj", AwayTime.bedsideSkeleton(at(5, 9), now, zone, BedsideLanguage.TAGALOG, twelveHour = true))
     }
 
     @Test fun dropInsAreOffWhileAway() {

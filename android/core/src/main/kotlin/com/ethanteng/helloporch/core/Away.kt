@@ -106,9 +106,12 @@ object AwayTime {
     }
 
     /** The bedside's own formatter's pattern for the end, in its language: the time today, the weekday and time this
-     * week, the date and time further off. An ICU skeleton, which puts each part where that language does. */
-    fun bedsideSkeleton(until: Long, now: Instant, zone: ZoneId): String {
-        val minutes = if (Instant.ofEpochSecond(until).atZone(zone).minute == 0) "" else "mm"
+     * week, the date and time further off. An ICU skeleton, which puts each part where that language does. On the hour, a
+     * language that says AM and PM (`twelveHour`) leaves out ":00", as iOS does, except Korean, whose weekday pattern
+     * would then drop the hour's 시; a 24-hour language keeps it, since "9" alone doesn't read as a time. */
+    fun bedsideSkeleton(until: Long, now: Instant, zone: ZoneId, language: BedsideLanguage, twelveHour: Boolean): String {
+        val onTheHour = Instant.ofEpochSecond(until).atZone(zone).minute == 0
+        val minutes = if (onTheHour && twelveHour && language != BedsideLanguage.KOREAN) "" else "mm"
         return when (day(until, now, zone)) {
             Day.TODAY -> "j$minutes"
             Day.TOMORROW, Day.THIS_WEEK -> "EEEEj$minutes"

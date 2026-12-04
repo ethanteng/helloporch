@@ -195,13 +195,19 @@ class CallCenter(private val app: PorchApplication) {
         app.scope.launch {
             try {
                 val session = app.coordinator.startCall(person, mode, dropIn = dropIn, family = family)
+                // While the bedside is away, the call rang the person taking its calls: they're who didn't answer.
+                val rang = session.call.forwarded?.to ?: person.name
                 show(session, person.name, person.photoID?.let { app.photos.familyMembers.data(it) },
-                    onUnanswered = { offerMessage(family, person.name, "${person.name} didn't answer") })
+                    onUnanswered = { offerMessage(family, person.name, "$rang didn't answer") })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Their Porch app can't ring, so a message can wait there instead, as iOS offers.
-                if ((e as? FamilyServiceException)?.code == "offline") offerMessage(family, person.name, "${person.name}'s Porch isn't available")
+                // Their Porch app can't ring, so a message can wait there instead, as iOS offers. While the bedside is
+                // away, so can it when the person taking its calls is on Do Not Disturb, and the server says why.
+                val code = (e as? FamilyServiceException)?.code
+                val away = app.coordinator.links.value.state(family)?.away != null
+                if (code == "offline" || (away && code == "doNotDisturb"))
+                    offerMessage(family, person.name, if (away) e.message ?: "${person.name}'s Porch isn't available" else "${person.name}'s Porch isn't available")
                 else error = e.message ?: "Couldn't start the call."
             } finally {
                 opening = false

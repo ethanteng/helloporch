@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import android.icu.text.DateFormat as IcuDateFormat
+import android.icu.text.SimpleDateFormat as IcuSimpleDateFormat
 import com.ethanteng.helloporch.core.AwayTime
 import com.ethanteng.helloporch.core.BedsideAway
 import com.ethanteng.helloporch.core.BedsideLanguage
@@ -185,7 +186,8 @@ fun BedsideHome(app: PorchApplication, links: FamilyLinks, setup: BedsideSetup, 
  * writes a day and a time. `now` is this tablet's clock, in milliseconds. */
 private fun awayLines(away: BedsideAway, language: BedsideLanguage, now: Long): String {
     val until = away.until?.let { end ->
-        val skeleton = AwayTime.bedsideSkeleton(end, Instant.ofEpochMilli(now), ZoneId.systemDefault())
+        val twelveHour = IcuDateFormat.getInstanceForSkeleton("j", language.locale).let { (it as? IcuSimpleDateFormat)?.toPattern()?.contains('a') ?: true }
+        val skeleton = AwayTime.bedsideSkeleton(end, Instant.ofEpochMilli(now), ZoneId.systemDefault(), language, twelveHour)
         IcuDateFormat.getInstanceForSkeleton(skeleton, language.locale).format(Date(end * 1_000))
     }
     return away.bedsideLines(language, until).joinToString("\n")
