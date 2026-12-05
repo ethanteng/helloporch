@@ -3406,7 +3406,9 @@ final class BedsideSetupTests: XCTestCase {
         try XCTUnwrap(step.connections().last).update(.ready)
         XCTAssertTrue(step.keypad.enabled)
         navigation.popViewController(animated: false)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        // The keypad goes off once the screen has disappeared, which a busy CI simulator can take longer than 0.1 s to say.
+        let deadline = Date().addingTimeInterval(2)
+        while step.keypad.enabled, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         XCTAssertFalse(step.keypad.enabled, "Going back to choose another way is like Do this later")
         XCTAssertFalse(step.keypad.trying)
     }
