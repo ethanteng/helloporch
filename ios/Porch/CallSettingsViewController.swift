@@ -1,5 +1,4 @@
 import UIKit
-import AVFoundation
 import PorchCore
 
 /// Calls to and from the bedside. Ringing, screening and call history are kept with the household, so caregiver mode
@@ -216,24 +215,19 @@ final class CallSettingsViewController: CaregiverPageViewController {
     }
 
     private func stopSoundTests() { soundTimer?.invalidate(); soundTimer = nil; testTone.stop(); testAnnouncement.stop() }
-    private func outputDescription() -> String {
-        let session = AVAudioSession.sharedInstance()
-        let output = session.currentRoute.outputs.map(\.portName).joined(separator: ", ")
-        return "Output: \(output.isEmpty ? "system default" : output) · Media volume: \(Int(session.outputVolume * 100))%"
-    }
-    private func showSound(_ text: String) { soundStatus.text = text; soundStatus.isHidden = false }
+    /// Only a sound that didn't play says anything: one that did is heard.
+    private func showSound(_ text: String?) { soundStatus.text = text; soundStatus.isHidden = text == nil }
     @objc private func testRing() {
         stopSoundTests()
-        let started = testTone.play(.incoming)
-        showSound(started ? "Playing a three-second ringing test.\n\(outputDescription())" : "Couldn't play the sound. Check the iPad's volume and try again.")
+        showSound(testTone.play(.incoming) ? nil : "Couldn't play the sound. Check the iPad's volume and try again.")
         soundTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in Task { @MainActor [weak self] in self?.testTone.stop() } }
     }
     @objc private func testVoice() {
         stopSoundTests()
         let language = BedsidePreferences.load().language
-        showSound("Playing the drop-in announcement in the bedside language.\n\(outputDescription())")
+        showSound(nil)
         testAnnouncement.announce(name: language.text("A family member"), video: true, language: language) { [weak self] success in
-            self?.showSound(success ? "Announcement finished. No call was placed." : "Couldn't play the announcement. Check the iPad's volume.")
+            self?.showSound(success ? nil : "Couldn't play the announcement. Check the iPad's volume.")
         }
     }
 }
@@ -285,7 +279,7 @@ final class AwayViewController: CaregiverPageViewController {
         let when = group("Until", rows: ends)
         when.accessibilityIdentifier = "away.until"
         content.addArrangedSubview(when)
-        content.addArrangedSubview(actions(on: away != nil, name: admin.lovedOne, changed: changed(from: away)))
+        content.addArrangedSubview(actions(on: away != nil, changed: changed(from: away)))
     }
 
     /// The choices as Away is now: who and until when while it's on, or tomorrow morning for the only family member there is.
@@ -395,7 +389,7 @@ final class AwayViewController: CaregiverPageViewController {
     }
 
     /// Start while it's off; Save and End Away while it's on.
-    private func actions(on: Bool, name: String, changed: Bool) -> UIView {
+    private func actions(on: Bool, changed: Bool) -> UIView {
         var views: [UIView] = []
         let save = PorchStyle.button(on ? "Save" : "Start")
         save.accessibilityIdentifier = on ? "away.save" : "away.start"
@@ -413,11 +407,6 @@ final class AwayViewController: CaregiverPageViewController {
             end.isEnabled = !saving
             end.addAction(UIAction { [weak self] _ in self?.end() }, for: .touchUpInside)
             views.append(end)
-        } else {
-            let hint = PorchStyle.label(until == .open ? "\(name)’s Porch won’t ring until you end it." : "\(name)’s Porch won’t ring. Then it rings again by itself.", size: 15)
-            hint.textAlignment = .center
-            hint.accessibilityIdentifier = "away.hint"
-            views.append(hint)
         }
         let stack = UIStackView(arrangedSubviews: views)
         stack.axis = .vertical; stack.spacing = 12

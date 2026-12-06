@@ -586,21 +586,12 @@ final class FamilyPairingViewController: CaregiverFormViewController {
         super.viewDidLoad(); title = adding ? "Join another family" : "Join your family"
         link.text = invitation?.absoluteString; link.keyboardType = .URL
         var views: [UIView] = [field(link, title: "Porch invitation", placeholder: "Paste the complete invitation link")]
-        if adding { views.append(field(nickname, title: "What do you call this family?", placeholder: "For example, Sarah's parents", helper: "Only on this phone.")) }
+        if adding { views.append(field(nickname, title: "What do you call this family?", placeholder: "For example, Sarah's parents")) }
         views.append(join)
-        form.addArrangedSubview(section("Your Porch invite", detail: "Paste the link a caregiver sent you.", views: views))
+        form.addArrangedSubview(section("Your Porch invite", views: views))
         // `field` resets capitalization; a family's name is capitalized word by word.
         nickname.autocapitalizationType = .words
-        // A family that removed this phone doesn't call it any more.
-        let calling = PorchDevice.families.filter { FamilyCoordinator.shared.link(for: $0)?.accessRemoved != true }
-        if adding, !calling.isEmpty { form.addArrangedSubview(PorchStyle.label("This phone will still get calls from \(Self.names(calling)).", size: 17, color: PorchStyle.ink)) }
         join.addTarget(self, action: #selector(pair), for: .touchUpInside)
-    }
-    /// "Lee family", "Lee family and Mom", "Lee family, Mom and Dad".
-    private static func names(_ families: [FamilyCredential]) -> String {
-        let names = families.map { PorchDevice.familyName($0) ?? "your family" }
-        guard let last = names.last, names.count > 1 else { return names.first ?? "your family" }
-        return names.dropLast().joined(separator: ", ") + " and " + last
     }
     override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); if isMovingFromParent { task?.cancel() } }
     private func askForName(of family: FamilyCredential, sharing name: String, numbered: String) {
@@ -974,7 +965,6 @@ final class FamilyInviteViewController: CaregiverFormViewController {
     private let create = PorchStyle.button("Create invitation", symbol: "person.badge.plus")
     private var invitationLink: URL?
     private var invitationExpiry: TimeInterval = 0
-    private let inviteHint = PorchStyle.label("", size: 17)
     /// The bedside's name, such as Mom, for what drop-in means.
     private var lovedOne: String { (remote.map { FamilyCoordinator.shared.state(for: $0) } ?? FamilyCoordinator.shared.state)?.householdName ?? "your loved one" }
     @objc private func finishedInvite() { navigationController?.popViewController(animated: true) }
@@ -1007,7 +997,6 @@ final class FamilyInviteViewController: CaregiverFormViewController {
         form.addArrangedSubview(section("Who is this invitation for?", detail: keypadHint, views: [field(personName, title: "Their name", placeholder: "For example, Ethan")]))
         form.addArrangedSubview(section("Approve drop-in", detail: "Connects without \(lovedOne) answering.", views: [row("Audio drop-in", audio), row("Video drop-in", video)]))
         form.addArrangedSubview(section("Caregiver mode", detail: "Can change settings from their phone.", views: [row("Caregiver mode", caregiver)]))
-        form.addArrangedSubview(inviteHint)
         form.addArrangedSubview(create); create.addTarget(self, action: #selector(createInvite), for: .touchUpInside)
     }
     @objc private func createInvite() {
@@ -1038,7 +1027,6 @@ final class FamilyInviteViewController: CaregiverFormViewController {
                 self.invitationLink = link; self.invitationExpiry = response.expiresAt ?? 0
                 self.personName.isEnabled = false; self.audio.isEnabled = false; self.video.isEnabled = false; self.caregiver.isEnabled = false
                 self.create.configuration?.title = "Share invitation again"
-                self.inviteHint.text = "Invitation ready. Share it, then tap Done."
                 self.navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Done", style: .done, target: self, action: #selector(self.finishedInvite))
                 self.shareInvite(link)
             } catch { showPorchError(error, on: self) }

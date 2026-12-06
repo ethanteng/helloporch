@@ -407,7 +407,6 @@ internal fun PersonPage(app: PorchApplication, admin: CaregiverAdmin, links: Fam
             title = { Text("Remove ${member.name}?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Remove from Porch also empties their key. $leaving")
                     TextButton(onClick = { removing = null; admin.launch { removeFromKeypad() } }, Modifier.fillMaxWidth()) { Text("Take off the keypad") }
                     TextButton(onClick = { removing = null; removeFromPorch(member) }, Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Remove from Porch") }

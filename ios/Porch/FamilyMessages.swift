@@ -155,7 +155,7 @@ final class MessageComposerViewController: CaregiverFormViewController, UIImageP
             video.isEnabled = UIImagePickerController.isSourceTypeAvailable(.camera)
             let audio = PorchStyle.button("Record audio", symbol: "mic.fill", filled: kind == "voicemail")
             audio.addAction(UIAction { [weak self] _ in self?.startAudio() }, for: .touchUpInside)
-            content.addArrangedSubview(section("Message for \(recipient)", detail: "Up to two minutes.", views: kind == "voicemail" ? [audio, video] : [video, audio]))
+            content.addArrangedSubview(section("Message for \(recipient)", views: kind == "voicemail" ? [audio, video] : [video, audio]))
         case .recordingAudio:
             let stop = PorchStyle.button("Stop recording", symbol: "stop.fill")
             stop.addAction(UIAction { [weak self] _ in self?.recorder?.stop() }, for: .touchUpInside)
@@ -333,7 +333,7 @@ struct MessageStatus {
     static func sent(_ message: SentMessage, to name: String) -> MessageStatus {
         switch message.state {
         case "uploading": return MessageStatus(text: "Still sending", symbol: "arrow.up.circle", tone: .waiting, note: "Keep Porch open until it finishes.")
-        case "queued": return MessageStatus(text: "Not played yet", symbol: "clock", tone: .waiting, note: message.deliveredAt != nil ? "Waiting on \(name)'s Porch." : "Waiting for \(name)'s Porch to download it.")
+        case "queued": return MessageStatus(text: "Not played yet", symbol: "clock", tone: .waiting, note: message.deliveredAt != nil ? nil : "Waiting for \(name)'s Porch to download it.")
         case "played": return MessageStatus(text: "Played \(MessageText.played(message.playedAt))", symbol: "checkmark.circle.fill", tone: .played, note: message.replayable == true ? nil : "The recording was deleted after 90 days.")
         case "expired": return MessageStatus(text: "Never played", symbol: "xmark.circle", tone: .ended, note: "Not played within a week, so it was removed.")
         case "removed": return MessageStatus(text: "Removed by a caregiver", symbol: "minus.circle", tone: .ended)

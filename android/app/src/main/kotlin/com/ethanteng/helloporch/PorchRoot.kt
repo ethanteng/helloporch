@@ -162,12 +162,10 @@ private fun BedsideOnTablet(onJoin: () -> Unit, onBack: () -> Unit) {
 private fun ReplaceBedside(app: PorchApplication, onReplace: () -> Unit, onCancel: () -> Unit) {
     // Until Porch has checked in since it opened, it doesn't have their name.
     val name = app.coordinator.state?.takeIf { it.me.role == PorchExperience.BEDSIDE }?.householdName
-    val keypad = name?.let { "$it's" } ?: "This tablet's"
-    val family = name?.let { "$it's family" } ?: "its family"
     val number = name?.let { "$it's Porch number" } ?: "This tablet's Porch number"
     AlertDialog(onDismissRequest = onCancel,
         title = { Text("Replace ${name?.let { "$it's Porch" } ?: "this tablet's Porch"}?") },
-        text = { Text("This tablet will be set up as a new Porch. $keypad keypad, messages and settings are removed from it, and it stops ringing for $family. $number and family stay. Nothing changes until you choose the new Porch's PIN.") },
+        text = { Text("Its keypad, messages and settings are removed. $number and family stay.") },
         confirmButton = { TextButton(onClick = onReplace) { Text("Replace") } },
         dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } })
 }

@@ -149,9 +149,9 @@ private fun DropInPage(app: PorchApplication, admin: CaregiverAdmin, links: Fami
 
     CaregiverGroup("Who can drop in?") {
         Column(Modifier.selectableGroup()) {
-            ModeRow("No one", "Paused", mode == DropInMode.OFF, ready) { if (mode != DropInMode.OFF) choose(DropInMode.OFF) }
+            ModeRow("No one", null, mode == DropInMode.OFF, ready) { if (mode != DropInMode.OFF) choose(DropInMode.OFF) }
             HorizontalDivider()
-            ModeRow("People you approve", "Listed below", mode == DropInMode.APPROVED, ready) {
+            ModeRow("People you approve", null, mode == DropInMode.APPROVED, ready) {
                 when (mode) {
                     DropInMode.APPROVED -> {}
                     // Turning drop-ins back on asks for what they need, as the switch this replaced did.

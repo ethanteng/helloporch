@@ -182,7 +182,7 @@ fun AddSomeone(app: PorchApplication, admin: CaregiverAdmin, links: FamilyLinks,
         AddScreen.INVITE -> InviteStep(draft, title, onDone)
         // A number added or picked means Porch can call their phone.
         AddScreen.PHONE -> PhoneNumbersScreen(admin, draft.numbers, { numbers -> update { it.copy(numbers = numbers, viaPhone = numbers.isNotEmpty()) } },
-            lovedOne, region, saving = false, problem = null, onBack = ::back, onDone = { back() })
+            region, saving = false, problem = null, onBack = ::back, onDone = { back() })
         AddScreen.APP -> AppScreen(draft, lovedOne, update, onBack = ::back)
         AddScreen.KEY -> KeyScreen(admin, draft, update, onBack = ::back)
         AddScreen.KEY_ACTION -> {
@@ -482,7 +482,7 @@ internal fun InviteReady(title: String, heading: String, first: String, link: St
  * (PersonPhoneScreen). `problem` shows under the card. Done adds a number still typed, then hands over the numbers.
  */
 @Composable
-private fun PhoneNumbersScreen(admin: CaregiverAdmin, numbers: List<String>, onChange: (List<String>) -> Unit, lovedOne: String, region: String,
+private fun PhoneNumbersScreen(admin: CaregiverAdmin, numbers: List<String>, onChange: (List<String>) -> Unit, region: String,
     saving: Boolean, problem: String?, onBack: () -> Unit, onDone: (List<String>) -> Unit) {
     var typed by rememberSaveable { mutableStateOf("") }
     /** Why what's typed or picked can't be added, under the field. */
@@ -549,7 +549,6 @@ private fun PhoneNumbersScreen(admin: CaregiverAdmin, numbers: List<String>, onC
             }
         }
         problem?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodyMedium) }
-        Text("All of these can call $lovedOne.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         FormButton(if (saving) "Saving…" else "Done", enabled = !saving, onClick = { withTyped()?.let(onDone) })
     }
 }
@@ -608,7 +607,7 @@ internal fun PersonPhoneScreen(app: PorchApplication, admin: CaregiverAdmin, lin
             }
         }
     }
-    PhoneNumbersScreen(admin, numbers, { numbers = it; problem = null }, lovedOne(admin, links), region, saving, problem,
+    PhoneNumbersScreen(admin, numbers, { numbers = it; problem = null }, region, saving, problem,
         onBack = { if (!saving) onDone() }, onDone = ::save)
 }
 

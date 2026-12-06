@@ -63,7 +63,6 @@ internal fun AwayScreen(app: PorchApplication, admin: CaregiverAdmin, links: Fam
     BackHandler(onBack = onDone)
     val state = admin.state(links)
     val away = state?.away
-    val name = state?.householdName ?: "your loved one"
     val zone = ZoneId.systemDefault()
     // Read as the page opens, so Tomorrow and In a week don't move while it's open.
     val opened = remember { Instant.now() }
@@ -124,8 +123,6 @@ internal fun AwayScreen(app: PorchApplication, admin: CaregiverAdmin, links: Fam
         }
         if (away == null) {
             FormButton(if (admin.busy) "Starting…" else "Start", onClick = ::save, enabled = ready && memberID != null)
-            Text(AwayTime.hint(name, ends = end != AwayTime.End.OPEN), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             FormButton(if (admin.busy) "Saving…" else "Save", onClick = ::save, enabled = ready && changed && memberID != null)
             FormPlainButton("End Away", enabled = ready, color = MaterialTheme.colorScheme.error, onClick = {

@@ -173,7 +173,6 @@ export function AddPhoneForm({ name, number, typing, press }: { name: string; nu
       <div className={styles.form}>
         <div className={styles.card}>
           <p className={styles.cardTitle}>Who should join the call?</p>
-          <p className={styles.cardDetail}>If you hang up, their call ends too.</p>
           <Field label="Who are you calling?" value={name} placeholder="For example, Bank" caret={typing === "name"} />
           <Field
             label="Their phone number"

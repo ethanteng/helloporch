@@ -162,8 +162,4 @@ object AwayTime {
             Day.LATER -> "${day.month.getDisplayName(TextStyle.SHORT, Locale.US)} ${day.dayOfMonth}, $time"
         }
     }
-
-    /** Under Start, what Away does to the bedside, `name`. */
-    fun hint(name: String, ends: Boolean): String =
-        if (ends) "$name’s Porch won’t ring. Then it rings again by itself." else "$name’s Porch won’t ring until you end it."
 }

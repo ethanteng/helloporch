@@ -123,8 +123,6 @@ private fun SetupDone(lovedOne: String, number: String?, onFinish: () -> Unit) {
             Text("$lovedOne's Porch number", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
             Text(PorchNumber.display(number), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 34.sp, fontWeight = FontWeight.Bold)
         }
-        Text("Only people on the keypad and numbers you allow can call it.",
-            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // A caregiver puts people on the keypad in caregiver mode.
         FormButton("Back to the clock", onClick = onFinish)
     }

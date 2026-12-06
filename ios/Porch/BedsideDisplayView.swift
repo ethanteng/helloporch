@@ -312,7 +312,7 @@ final class BedsideDisplaySettingsViewController: CaregiverFormViewController {
         voicePreview.announce(name: language.text("A family member"), video: true, language: language,
                               voiceIdentifier: preferences.announcementVoiceIdentifier(for: language),
                               naturalVoice: naturalVoice(for: language), naturalWait: 8) { [weak self] success in
-            self?.voicePreviewStatus.text = success ? "Preview completed. Tap Save to keep your choice." : "Couldn't play the preview. Check the iPad's volume."
+            self?.voicePreviewStatus.text = success ? nil : "Couldn't play the preview. Check the iPad's volume."
         }
     }
     @objc private func update() {

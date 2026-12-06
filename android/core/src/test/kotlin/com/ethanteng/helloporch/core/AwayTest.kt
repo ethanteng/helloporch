@@ -104,11 +104,6 @@ class AwayTest {
         assertEquals("Dec 20, 9 AM", AwayTime.dayLabel(LocalDate.of(2026, 12, 20), now, zone))
     }
 
-    @Test fun startSaysWhatAwayDoes() {
-        assertEquals("Mom’s Porch won’t ring. Then it rings again by itself.", AwayTime.hint("Mom", ends = true))
-        assertEquals("Mom’s Porch won’t ring until you end it.", AwayTime.hint("Mom", ends = false))
-    }
-
     @Test fun theBedsideSaysItInItsLanguage() {
         assertEquals(listOf("Calls go to Lee", "Until Saturday 9 AM"), away(at(5, 9)).bedsideLines(BedsideLanguage.ENGLISH, "Saturday 9 AM"))
         assertEquals(listOf("Calls go to Lee"), away().bedsideLines(BedsideLanguage.ENGLISH, null))
