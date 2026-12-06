@@ -264,14 +264,15 @@ private fun SoundTests(app: PorchApplication) {
         androidx.compose.foundation.layout.Row(Modifier.padding(top = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 announcer.stop()
-                status = if (ring.play(CallTone.INCOMING)) "Playing a three-second ringing test." else "Couldn't play the sound. Check the tablet's volume and try again."
+                // Only a sound that didn't play says anything: one that did is heard.
+                status = if (ring.play(CallTone.INCOMING)) null else "Couldn't play the sound. Check the tablet's volume and try again."
                 scope.launch { delay(3_000); ring.stop() }
             }, Modifier.weight(1f)) { Text("Ringing") }
             OutlinedButton(onClick = {
                 ring.stop()
-                status = "Playing the drop-in announcement in the bedside language."
+                status = null
                 announcer.announceDropIn(BedsideText.string(app, "A family member"), video = true) { said ->
-                    status = if (said) "Announcement finished. No call was placed." else "Couldn't play the announcement. Check the tablet's volume."
+                    status = if (said) null else "Couldn't play the announcement. Check the tablet's volume."
                 }
             }, Modifier.weight(1f)) { Text("Drop-in announcement") }
         }
@@ -410,7 +411,7 @@ private fun AnnouncementVoice(app: PorchApplication, language: BedsideLanguage, 
             // In the language being chosen, which may not be saved yet.
             val message = language.format("%@ is dropping in with video. Connecting in five seconds.", language.text("A family member"))
             announcer.speak(message, language, builtIn, natural, naturalWait = 8_000) { said ->
-                status = if (said) "Preview completed. Tap Save to keep your choice." else "Couldn't play the preview. Check the tablet's volume."
+                status = if (said) null else "Couldn't play the preview. Check the tablet's volume."
             }
         })
         status?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -473,7 +474,7 @@ private fun PrivacyPage(app: PorchApplication, admin: CaregiverAdmin, links: Fam
     CaregiverGroup {
         ToggleRow("Show family when someone is at the ${bedsideDevice(admin.snapshot(links))}", share == true,
             onChange = { admin.perform("setShareAttendance", mapOf("enabled" to JsonPrimitive(it))) },
-            detail = if (share == null) "Not available on this Porch's server yet." else "Touches and key presses count.",
+            detail = if (share == null) "Not available on this Porch's server yet." else null,
             enabled = share != null && !admin.busy)
         if (admin.onBedside) {
             HorizontalDivider()
@@ -584,7 +585,7 @@ private fun DevicePage(app: PorchApplication, onScreen: (CaregiverScreen) -> Uni
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isHome = BedsideHomeScreen.isHome(context) }
     val askHome = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { isHome = BedsideHomeScreen.isHome(context) }
     val makeHome = if (isHome) null else BedsideHomeScreen.request(context)
-    CaregiverGroup("Home screen", if (isHome) "Porch comes back after a restart, and Home returns to it." else "Make Porch the home screen so it comes back after a restart.") {
+    CaregiverGroup("Home screen", if (isHome) null else "Make Porch the home screen so it comes back after a restart.") {
         if (isHome) ActionRow("Choose another home screen") { open(context, Intent(Settings.ACTION_HOME_SETTINGS)) }
         else makeHome?.let { ask -> ActionRow("Make Porch the home screen") { askHome.launch(ask) } }
         if (isHome || makeHome != null) HorizontalDivider()

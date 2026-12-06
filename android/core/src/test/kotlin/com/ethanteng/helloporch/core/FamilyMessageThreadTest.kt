@@ -37,7 +37,7 @@ class FamilyMessageThreadTest {
         val waiting = FamilyMessageThread.status(sent("a"), "Mom", played)
         assertEquals("Not played yet", waiting.text)
         assertEquals("Waiting for Mom's Porch to download it.", waiting.note)
-        assertEquals("Waiting on Mom's Porch.", FamilyMessageThread.status(sent("a", deliveredAt = 150), "Mom", played).note)
+        assertNull(FamilyMessageThread.status(sent("a", deliveredAt = 150), "Mom", played).note)
         val heard = FamilyMessageThread.status(sent("a", state = "played", replayable = true), "Mom", played)
         assertEquals("Played at 500", heard.text)
         assertEquals(MessageStatus.Tone.PLAYED, heard.tone)

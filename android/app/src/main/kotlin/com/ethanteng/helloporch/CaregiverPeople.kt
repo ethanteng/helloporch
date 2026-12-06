@@ -319,8 +319,6 @@ fun InviteScreen(app: PorchApplication, admin: CaregiverAdmin, links: FamilyLink
         val shown = link?.takeIf { expiresAt > System.currentTimeMillis() / 1000 }
         if (shown != null) {
             InvitationCode(shown, "QR code for ${name.trim().ifEmpty { "their" }} invitation")
-            Text("Invitation ready. Show them this code or share it, then tap Done.",
-                Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
         }
         FormButton(when { shown != null -> "Share invitation"; busy -> "Creating…"; else -> "Create invitation" }, enabled = !busy && (shown != null || !made), onClick = {
             if (shown != null) { shareInvitation(context, shown); return@FormButton }

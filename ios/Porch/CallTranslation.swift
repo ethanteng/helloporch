@@ -139,7 +139,7 @@ import PorchCore
         notice.text = problem
         notice.isHidden = problem == nil
         hint.isHidden = !on || starting || !lines.isEmpty || language == nil || problem != nil
-        hint.text = language.map { "Talk as you usually do, even mixing languages. \(peerName) hears it in \($0.displayName) and sees the words on screen." }
+        hint.text = "Talk as you usually do, even mixing languages."
         transcript.isHidden = !on || lines.isEmpty
         showTranscript()
         panel.isHidden = !(on || problem != nil)

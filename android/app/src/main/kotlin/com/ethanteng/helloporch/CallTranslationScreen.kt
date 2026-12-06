@@ -107,10 +107,7 @@ internal fun TranslationControls(app: PorchApplication, translation: CallTransla
             LaunchedEffect(translation.lines.size, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
             Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (hint && language != null) {
-                    Text("Talk as you usually do, even mixing languages. ${translation.peerName} hears it in ${language.displayName} and sees the words on screen.",
-                        color = CallColors.secondary, fontSize = 16.sp)
-                }
+                if (hint) Text("Talk as you usually do, even mixing languages.", color = CallColors.secondary, fontSize = 16.sp)
                 if (on && translation.lines.isNotEmpty()) {
                     Column(Modifier.fillMaxWidth().testTag("call.translation.transcript"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         translation.lines.takeLast(2).forEach { Entry(translation, it, maxLines = 3) }

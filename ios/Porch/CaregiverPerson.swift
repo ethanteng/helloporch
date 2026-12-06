@@ -563,7 +563,7 @@ final class PersonViewController: CaregiverFormViewController {
             alert.addAction(UIAlertAction(title: "Remove", style: .destructive) { [weak self] _ in self?.removeFromPorch(member) })
             present(alert, animated: true); return
         }
-        let sheet = UIAlertController(title: "Remove \(member.name)?", message: "Remove from Porch also empties their key. \(leaving)", preferredStyle: .actionSheet)
+        let sheet = UIAlertController(title: "Remove \(member.name)?", message: nil, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: "Take off the keypad", style: .default) { [weak self] _ in self?.removeFromKeypad() })
         sheet.addAction(UIAlertAction(title: "Remove from Porch", style: .destructive) { [weak self] _ in self?.removeFromPorch(member) })
         sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))

@@ -993,7 +993,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
             statusLabel.text = familyAccepted ? "Connecting with \(forwarded.to)…" : "Calling \(forwarded.to) for \(forwarded.bedside)…"
         }
         if peers.isEmpty, contact.phoneNumber != nil, !familyAccepted {
-            statusLabel.text = BedsideText.string("Trying %@ on Porch…\nTheir phone will ring if Porch isn't answered.", contact.name)
+            statusLabel.text = BedsideText.string("Calling %@ on Porch…", contact.name)
         }
         if call.mode == .video {
             let tiles = CallPeople.tiles(peers, first: familySession?.peerID)

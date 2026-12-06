@@ -926,8 +926,7 @@ final class SetupDoneViewController: BedsideSetupStep {
         let keypad = PorchStyle.button("Put people on the keypad", symbol: "square.grid.3x3.fill")
         keypad.addAction(UIAction { [weak self] _ in self?.finish(keypad: true) }, for: .touchUpInside)
         let clock = textLink("Back to the clock") { [weak self] in self?.finish(keypad: false) }
-        let calls = PorchStyle.label("Only people on the keypad and numbers you allow can call it.", size: 17)
-        form.addArrangedSubview(section("\(lovedOne)'s Porch is ready", views: [numberViews, calls, keypad, clock]))
+        form.addArrangedSubview(section("\(lovedOne)'s Porch is ready", views: [numberViews, keypad, clock]))
         NotificationCenter.default.addObserver(self, selector: #selector(renderNumber), name: .porchFamilyChanged, object: nil)
         renderNumber()
     }

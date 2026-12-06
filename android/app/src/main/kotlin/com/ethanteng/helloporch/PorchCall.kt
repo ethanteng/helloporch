@@ -490,7 +490,7 @@ class PorchCall(
         status = when {
             peers.isNotEmpty() -> if (!mediaReady) text("Connecting audio…") else connectedStatus(if (video) ConnectedCall.VIDEO else ConnectedCall.VOICE)
             accepted -> text("Connecting with %@…", peerName)
-            phoneNumber != null -> text("Trying %@ on Porch…\nTheir phone will ring if Porch isn't answered.", name)
+            phoneNumber != null -> text("Calling %@ on Porch…", name)
             // Ringing whoever takes the bedside's calls while it's away: "Calling Lee for Mom…".
             forwarded != null -> forwarded.calling
             else -> text("Calling %@ on Porch…", name)

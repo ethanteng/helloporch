@@ -354,7 +354,6 @@ final class FamilyYouViewController: CaregiverFormViewController {
 /// your loved one is offered to leave a message instead. Each family hears it with this phone's next check-in.
 final class DoNotDisturbViewController: CaregiverFormViewController {
     private let content = UIStackView()
-    private var device: String { UIDevice.current.userInterfaceIdiom == .phone ? "iPhone" : "iPad" }
     override func viewDidLoad() {
         super.viewDidLoad(); title = "Do Not Disturb"
         content.axis = .vertical; content.spacing = 24
@@ -369,14 +368,13 @@ final class DoNotDisturbViewController: CaregiverFormViewController {
     private func render() {
         content.arrangedSubviews.forEach { content.removeArrangedSubview($0); $0.removeFromSuperview() }
         let settings = DoNotDisturb.load()
-        content.addArrangedSubview(PorchStyle.label("Porch calls won’t ring this \(device). Your loved one can leave a message instead.", size: 17))
         let now = UISwitch(); now.isOn = settings.on
         now.accessibilityIdentifier = "doNotDisturb.on"
         now.addAction(UIAction { [weak now] _ in
             guard let now else { return }
             var settings = DoNotDisturb.load(); settings.on = now.isOn; settings.save()
         }, for: .valueChanged)
-        content.addArrangedSubview(group(rows: [toggleRow("Now", detail: "Until you turn it off", now)]))
+        content.addArrangedSubview(group(rows: [toggleRow("Now", now)]))
         let scheduled = UISwitch(); scheduled.isOn = settings.scheduled
         scheduled.accessibilityIdentifier = "doNotDisturb.scheduled"
         scheduled.addAction(UIAction { [weak self, weak scheduled] _ in
@@ -539,11 +537,10 @@ final class FamilyNameViewController: CaregiverFormViewController {
     required init?(coder: NSCoder) { fatalError("Use init(credential:)") }
     override func viewDidLoad() {
         super.viewDidLoad(); title = "Family name"
-        let device = UIDevice.current.userInterfaceIdiom == .phone ? "iPhone" : "iPad"
         nameField.text = PorchDevice.nickname(credential)
         nameField.accessibilityIdentifier = "family.nicknameField"
         let household = FamilyCoordinator.shared.state(for: credential)?.householdName ?? familyTitle(credential)
-        let entry = field(nameField, title: "Family name", placeholder: household, helper: "Only on this \(device).")
+        let entry = field(nameField, title: "Family name", placeholder: household)
         // The screen's title says what the field is for.
         (entry as? UIStackView)?.arrangedSubviews.first?.isHidden = true
         nameField.autocapitalizationType = .words

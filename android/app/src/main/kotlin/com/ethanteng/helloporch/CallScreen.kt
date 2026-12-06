@@ -175,7 +175,7 @@ fun CallScreen(app: PorchApplication, call: PorchCall) = LargeType {
                 }
             }
         }
-        call.guests?.let { CallGuestDialogs(it, call.video) }
+        call.guests?.let { CallGuestDialogs(it) }
         call.localTrack?.let { track ->
             Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(16.dp).width(selfWidth)
                 .aspectRatio(if (wide) 4f / 3f else 3f / 4f).clip(RoundedCornerShape(12.dp))) {

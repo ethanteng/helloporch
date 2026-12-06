@@ -787,13 +787,14 @@ final class DropInSettingsViewController: CaregiverPageViewController {
         }
         if !cannot.isEmpty { content.addArrangedSubview(group("Can't drop in", rows: cannot)) }
     }
-    /// One answer: its name, a word on it, and a checkmark on the one in force. Every call, when chosen, is red.
+    /// One answer: its name, and a checkmark on the one in force. Every call also says when it was turned on, or that it
+    /// needs the PIN, and when chosen, is red.
     private func choiceRow(_ option: DropInChoice, chosen: Bool, state: FamilyAdminState?, enabled: Bool, action: @escaping () -> Void) -> UIView {
         let red = option == .everyCall && chosen
-        let title: String, detail: UIView
+        let title: String, detail: UIView?
         switch option {
-        case .off: title = "No one"; detail = PorchStyle.label("Paused", size: 15)
-        case .approved: title = "People you approve"; detail = PorchStyle.label("Listed below", size: 15)
+        case .off: title = "No one"; detail = nil
+        case .approved: title = "People you approve"; detail = nil
         case .everyCall:
             title = "Every call"
             if chosen, let on = state?.everyCall, let admin {
@@ -807,14 +808,14 @@ final class DropInSettingsViewController: CaregiverPageViewController {
                 detail = line
             }
         }
-        let text = UIStackView(arrangedSubviews: [PorchStyle.label(title, size: 18, color: red ? Self.darkRed : PorchStyle.ink, weight: red ? .bold : .regular), detail])
+        let text = UIStackView(arrangedSubviews: [PorchStyle.label(title, size: 18, color: red ? Self.darkRed : PorchStyle.ink, weight: red ? .bold : .regular)] + (detail.map { [$0] } ?? []))
         text.axis = .vertical; text.spacing = 2; text.alignment = .leading
         let check = UIImageView(image: chosen ? UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .bold)) : nil)
         check.tintColor = red ? PorchStyle.danger : PorchStyle.accent
         check.contentMode = .center
         check.widthAnchor.constraint(equalToConstant: 24).isActive = true
-        let accessibilityDetail = option == .everyCall && !chosen ? "Needs the PIN" : (detail as? UILabel)?.text ?? ""
-        let row = PorchListRow([text, check], label: "\(title), \(accessibilityDetail)", chevron: false, action: action)
+        let accessibilityDetail = option == .everyCall && !chosen ? "Needs the PIN" : (detail as? UILabel)?.text
+        let row = PorchListRow([text, check], label: [title, accessibilityDetail].compactMap { $0 }.joined(separator: ", "), chevron: false, action: action)
         row.accessibilityIdentifier = "dropIn.choice.\(option.rawValue)"
         row.isEnabled = enabled
         if chosen { row.accessibilityTraits.insert(.selected) }
@@ -1014,7 +1015,7 @@ final class PrivacySettingsViewController: CaregiverPageViewController {
             guard let admin, let share else { return }
             Task { await admin.perform("setShareAttendance", ["enabled": share.isOn]) }
         }, for: .valueChanged)
-        let detail = state?.shareAttendance == nil ? "Not available on this Porch's server yet." : "Touches and key presses count."
+        let detail = state?.shareAttendance == nil ? "Not available on this Porch's server yet." : nil
         var rows = [toggleRow("Show family when someone is at the iPad", detail: detail, share)]
         if admin.onBedside { rows.append(cameraToggle(enabled: shared)) }
         content.addArrangedSubview(group(rows: rows))

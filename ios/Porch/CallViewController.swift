@@ -907,8 +907,7 @@ final class PeoplePickerViewController: UIViewController {
         overrideUserInterfaceStyle = .dark
         view.backgroundColor = PorchStyle.night
         let heading = PorchStyle.systemLabel(BedsideText.string("Who would you like to call?"), size: UIDevice.current.userInterfaceIdiom == .pad ? 60 : 40, color: PorchStyle.nightText, weight: .semibold)
-        let hint = PorchStyle.systemLabel(BedsideText.string("Tap a name or press their number on the keypad."), size: UIDevice.current.userInterfaceIdiom == .pad ? 34 : 28, color: PorchStyle.nightText)
-        heading.textAlignment = .center; hint.textAlignment = .center
+        heading.textAlignment = .center
         let back = PorchStyle.systemButton(BedsideText.string("Back to clock"), symbol: "clock", filled: false)
         back.configuration?.baseForegroundColor = PorchStyle.nightText
         back.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
@@ -923,7 +922,7 @@ final class PeoplePickerViewController: UIViewController {
         back.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
         grid.axis = .vertical; grid.spacing = 16
         let scroll = UIScrollView()
-        let stack = UIStackView(arrangedSubviews: [heading, hint, grid])
+        let stack = UIStackView(arrangedSubviews: [heading, grid])
         stack.axis = .vertical; stack.spacing = 24
         [stack, scroll, back].forEach { $0.translatesAutoresizingMaskIntoConstraints = false }
         view.addSubview(scroll); view.addSubview(back); scroll.addSubview(stack)

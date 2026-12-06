@@ -350,7 +350,7 @@ fun MessageComposerScreen(app: PorchApplication, family: FamilyCredential, recip
         else -> FormScreen(if (kind == "voicemail") "Leave a message" else "Send a message",
             navigation = { TextButton(onClick = close) { Text("Back") } }) {
             when (composer.phase) {
-                MessageComposer.Phase.IDLE -> FormSection("Message for $recipient", "Up to two minutes.") {
+                MessageComposer.Phase.IDLE -> FormSection("Message for $recipient") {
                     val video: @Composable () -> Unit = {
                         FormButton("Record a video", onClick = { withPermissions(video = true) { composer.openCamera() } }, enabled = videoSupported,
                             filled = kind != "voicemail")
@@ -417,7 +417,7 @@ private fun CameraRecording(composer: MessageComposer, recipient: String) {
                 if (recording) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(14.dp).background(Color(0.9f, 0.2f, 0.2f), CircleShape))
                     Text(composer.timerText, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
-                } else Text("Up to two minutes.", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
+                }
             }
             Box(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

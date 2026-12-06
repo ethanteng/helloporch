@@ -323,7 +323,6 @@ private fun JoinFamily(app: PorchApplication, initialLink: String, adding: Boole
     var naming by rememberSaveable(stateSaver = namingSaver) { mutableStateOf<Naming?>(null) }
     val scope = rememberCoroutineScope()
     Text(if (adding) "Join another family" else "Join a family", style = MaterialTheme.typography.headlineMedium)
-    Text("Paste the link a caregiver sent you.")
     OutlinedTextField(text, { text = it; error = null }, Modifier.fillMaxWidth(), label = { Text("Invitation link") }, singleLine = true)
     if (adding) OutlinedTextField(nickname, { nickname = it }, Modifier.fillMaxWidth(), label = { Text("What you call this family (optional)") }, singleLine = true)
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -376,15 +375,10 @@ internal fun RingWhenClosed(app: PorchApplication, bedside: Boolean = false) {
     val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     val askCamera = !bedside && hasCamera
     // The bedside is normally always in front, so it rings this way only when it isn't, such as in Android's settings.
-    val device = if (bedside) "tablet" else "phone"
     val (title, detail, button) = when {
-        !canRing -> Triple(if (bedside) "Ring when Porch isn't in front" else "Ring when Porch is closed",
-            if (bedside) "Allow notifications and the microphone, so calls still ring this tablet when Porch isn't in front."
-            else if (askCamera) "Allow notifications, the microphone and the camera, so calls ring this phone even when Porch isn't open, and video calls start right away."
-            else "Allow notifications and the microphone, so calls ring this phone even when Porch isn't open.",
-            if (refused) "Open settings" else "Allow")
-        !fullScreen -> Triple("Show calls on the lock screen", "Allow full-screen notifications for Porch, so a call shows when this $device is locked.",
-            "Open settings")
+        // Android's own prompts say what each permission is.
+        !canRing -> Triple(if (bedside) "Ring when Porch isn't in front" else "Ring when Porch is closed", null, if (refused) "Open settings" else "Allow")
+        !fullScreen -> Triple("Show calls on the lock screen", "Allow full-screen notifications for Porch.", "Open settings")
         else -> return
     }
     FormCard(title, detail) {
@@ -915,9 +909,8 @@ private fun DoNotDisturbScreen(app: PorchApplication, onBack: () -> Unit) {
     val earlier = { value: Int -> (value + 23) % 24 }
     val later = { value: Int -> (value + 1) % 24 }
     FormScreen("Do Not Disturb", navigation = { TextButton(onClick = onBack) { Text("Back") } }) {
-        Text("Porch calls won’t ring this phone. Your loved one can leave a message instead.", style = MaterialTheme.typography.bodyLarge)
         CaregiverGroup {
-            ToggleRow("Now", settings.on, onChange = { save(settings.copy(on = it)) }, detail = "Until you turn it off")
+            ToggleRow("Now", settings.on, onChange = { save(settings.copy(on = it)) })
         }
         CaregiverGroup {
             ToggleRow("Every day", settings.scheduled, onChange = { save(settings.copy(scheduled = it)) })
@@ -1020,7 +1013,6 @@ private fun FamilyNameScreen(app: PorchApplication, family: FamilyCredential, li
     val household = links.state(family)?.householdName ?: familyTitle(app, links, family)
     FormScreen("Family name", navigation = { TextButton(onClick = onDone) { Text("Back") } }) {
         FormField(name, { name = it }, "Family name", household, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
-        Text("Only on this phone.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FormButton("Save", onClick = { app.device.setNickname(name, family); onDone() })
     }
 }

@@ -44,14 +44,13 @@ import kotlinx.coroutines.launch
 /** What adding someone to a call opens over the call screen: who can be rung in, the form for a phone number, the added
  * phone's keypad, and why something didn't go through. */
 @Composable
-fun CallGuestDialogs(guests: CallGuests, video: Boolean) {
+fun CallGuestDialogs(guests: CallGuests) {
     guests.choices?.let { people ->
         AlertDialog(onDismissRequest = guests::closeChoices,
             title = { Text("Add someone to this call") },
             text = {
                 // A large family scrolls, so everyone stays reachable on a short phone.
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (video) Text("Family join on Porch with video.")
                     people.forEach { person ->
                         TextButton(onClick = { guests.ring(person) }, Modifier.fillMaxWidth()) { Text(person.name, fontSize = 20.sp) }
                     }
@@ -108,7 +107,7 @@ private fun PhoneGuestForm(guests: CallGuests) {
     // Closing or turning the phone doesn't cancel a dial that may already be ringing, so Cancel waits until it settles.
     Dialog(onDismissRequest = { if (!guests.dialing) guests.closePhoneForm() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         FormScreen("Add a phone", navigation = { TextButton(onClick = guests::closePhoneForm, enabled = !guests.dialing) { Text("Cancel") } }) {
-            FormSection("Who should join the call?", "If you hang up, their call ends too.") {
+            FormSection("Who should join the call?") {
                 FormField(name, { name = it.take(40) }, "Who are you calling?", "For example, Bank", enabled = !guests.dialing,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
                 FormField(number, { number = it }, "Their phone number", "(800) 555-0123", enabled = !guests.dialing,

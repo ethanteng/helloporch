@@ -1545,7 +1545,7 @@ final class CaregiverInputTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         func choice(_ id: String) -> PorchListRow? { rows(in: dropIn.view).first { $0.accessibilityIdentifier == "dropIn.choice.\(id)" } }
         XCTAssertEqual(["off", "approved", "everyCall"].compactMap { choice($0)?.accessibilityLabel },
-                       ["No one, Paused", "People you approve, Listed below", "Every call, Needs the PIN"])
+                       ["No one", "People you approve", "Every call, Needs the PIN"])
         XCTAssertEqual(["off", "approved", "everyCall"].map { choice($0)?.accessibilityTraits.contains(.selected) }, [false, true, false])
         XCTAssertTrue(labels(in: dropIn.view).compactMap(\.text).contains("Can drop in"))
         XCTAssertFalse(labels(in: dropIn.view).compactMap(\.text).contains("Drop-ins connect on their own after a short announcement."), "The answers say it")
@@ -1819,7 +1819,6 @@ final class CaregiverInputTests: XCTestCase {
         let numbers = AddPhoneNumbersViewController(admin: home, draft: draft)
         navigation.pushViewController(numbers, animated: false); numbers.loadViewIfNeeded()
         XCTAssertTrue(texts(numbers.view).contains("Porch calls"))
-        XCTAssertTrue(texts(numbers.view).contains("All of these can call your loved one."))
         rows(in: numbers.view).first { $0.accessibilityIdentifier == "add.number.1" }!.sendActions(for: .touchUpInside)
         XCTAssertEqual(draft.numbers, ["+14155550198", "+14155550142"], "Tapping a number makes it the one Porch calls")
         let field = try XCTUnwrap(descendants(numbers.view).first { $0.accessibilityIdentifier == "add.newNumber" } as? UITextField)
@@ -3718,12 +3717,11 @@ final class BedsideSetupTests: XCTestCase {
         XCTAssertEqual(detector.features(in: CIImage(cgImage: image)).compactMap { ($0 as? CIQRCodeFeature)?.messageString }, [link])
     }
 
-    @MainActor func testDoneExplainsWhoCanCallAndGoesOnToTheKeypad() {
+    @MainActor func testDoneGoesOnToTheKeypad() {
         let setup = BedsideSetup(); setup.name = "Mom"
         let done = SetupDoneViewController(setup); done.loadViewIfNeeded()
         let text = labels(in: done.view).compactMap(\.text)
         XCTAssertTrue(text.contains("Mom's Porch is ready"))
-        XCTAssertTrue(text.contains("Only people on the keypad and numbers you allow can call it."))
         XCTAssertTrue(buttons(in: done.view).contains { $0.configuration?.title == "Put people on the keypad" })
         XCTAssertTrue(done.navigationItem.hidesBackButton)
     }
@@ -4068,7 +4066,6 @@ extension CaregiverInputTests {
         XCTAssertEqual(start()?.configuration?.title, "Start")
         XCTAssertEqual(start()?.isEnabled, false, "until someone is chosen")
         XCTAssertFalse(buttons(in: page.view).contains { $0.accessibilityIdentifier == "away.end" })
-        XCTAssertEqual(labels(in: page.view).first { $0.accessibilityIdentifier == "away.hint" }?.text, "Rose’s Porch won’t ring. Then it rings again by itself.")
         rows(in: page.view).first { $0.accessibilityIdentifier == "away.person.lee" }?.sendActions(for: .touchUpInside)
         XCTAssertEqual(selected(), ["away.person.lee", "away.until.tomorrow"])
         try XCTUnwrap(start()).sendActions(for: .touchUpInside)
@@ -4080,7 +4077,6 @@ extension CaregiverInputTests {
         // Until it's turned off sends no end; a chosen day ends at 9 AM on it.
         rows(in: page.view).first { $0.accessibilityIdentifier == "away.person.lee" }?.sendActions(for: .touchUpInside)
         rows(in: page.view).first { $0.accessibilityIdentifier == "away.until.open" }?.sendActions(for: .touchUpInside)
-        XCTAssertEqual(labels(in: page.view).first { $0.accessibilityIdentifier == "away.hint" }?.text, "Rose’s Porch won’t ring until you end it.")
         made = expectation(description: "Start until it's turned off")
         try XCTUnwrap(start()).sendActions(for: .touchUpInside)
         await fulfillment(of: [made], timeout: 5)
@@ -4111,7 +4107,6 @@ extension CaregiverInputTests {
         XCTAssertNil(button("away.start"))
         XCTAssertEqual(button("away.save")?.isEnabled, false, "nothing changed yet")
         XCTAssertEqual(button("away.end")?.configuration?.title, "End Away")
-        XCTAssertNil(labels(in: page.view).first { $0.accessibilityIdentifier == "away.hint" })
         rows(in: page.view).first { $0.accessibilityIdentifier == "away.until.tomorrow" }?.sendActions(for: .touchUpInside)
         XCTAssertEqual(button("away.save")?.isEnabled, true)
         try XCTUnwrap(button("away.save")).sendActions(for: .touchUpInside)

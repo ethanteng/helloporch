@@ -74,8 +74,8 @@ fun BedsidePeople(app: PorchApplication, links: FamilyLinks, onClose: () -> Unit
                     fontSize = if (tablet) 60.sp else 40.sp, fontWeight = FontWeight.SemiBold)
                 CallButton(text("Back to clock"), true, onClick = onClose, app = app, translated = true)
             }
-            Text(text(if (keyed.isEmpty()) "Your caregiver can add people using the settings icon on the clock screen."
-                else "Tap a name or press their number on the keypad."), color = CallColors.text, fontSize = if (tablet) 34.sp else 28.sp)
+            if (keyed.isEmpty()) Text(text("Your caregiver can add people using the settings icon on the clock screen."), color = CallColors.text,
+                fontSize = if (tablet) 34.sp else 28.sp)
             LazyVerticalGrid(GridCells.Fixed(columns), Modifier.weight(1f).fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 items(keyed, key = { "key-${it.first}" }) { (digit, contact) ->

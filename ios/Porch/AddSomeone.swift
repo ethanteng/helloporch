@@ -677,7 +677,6 @@ final class AddPhoneNumbersViewController: AddSomeoneScreen, CNContactPickerDele
         addButton.addAction(UIAction { [weak self] _ in _ = self?.takeTyped() }, for: .touchUpInside)
         form.addArrangedSubview(host)
         form.addArrangedSubview(error)
-        form.addArrangedSubview(PorchStyle.label("All of these can call \(lovedOne).", size: 16))
         done.accessibilityIdentifier = "add.doneNumbers"
         done.addAction(UIAction { [weak self] _ in self?.finishNumbers() }, for: .touchUpInside)
         form.addArrangedSubview(done)

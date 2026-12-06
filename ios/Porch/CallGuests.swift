@@ -150,7 +150,7 @@ import PorchCore
         let people = (invited ?? current.call?.porchGuest)?.isActive == true ? [] : current.family.filter(\.canReceiveCalls)
         let canDial = current.canAddPhone && guest == nil
         if people.isEmpty { if canDial { addPhone() }; return }
-        let menu = UIAlertController(title: "Add someone to this call", message: current.call?.mode == .video ? "Family join on Porch with video." : nil, preferredStyle: .actionSheet)
+        let menu = UIAlertController(title: "Add someone to this call", message: nil, preferredStyle: .actionSheet)
         for person in people {
             menu.addAction(UIAlertAction(title: person.name, style: .default) { [weak self] _ in self?.ring(person) })
         }
@@ -275,7 +275,7 @@ final class AddPhoneGuestViewController: CaregiverFormViewController, CNContactP
         let contacts = PorchStyle.button("Choose from Contacts", symbol: "person.crop.circle", filled: false)
         contacts.addTarget(self, action: #selector(pickContact), for: .touchUpInside)
         call.addTarget(self, action: #selector(dial), for: .touchUpInside)
-        form.addArrangedSubview(section("Who should join the call?", detail: "If you hang up, their call ends too.", views: [
+        form.addArrangedSubview(section("Who should join the call?", views: [
             field(name, title: "Who are you calling?", placeholder: "For example, Bank"),
             field(phone, title: "Their phone number", placeholder: "(800) 555-0123", helper: "US and Canadian numbers only."),
             contacts, call,

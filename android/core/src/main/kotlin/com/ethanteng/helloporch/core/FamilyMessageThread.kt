@@ -38,7 +38,7 @@ object FamilyMessageThread {
     fun status(message: SentMessage, name: String, played: (Long?) -> String): MessageStatus = when (message.state) {
         "uploading" -> MessageStatus("Still sending", MessageStatus.Tone.WAITING, "Keep Porch open until it finishes.")
         "queued" -> MessageStatus("Not played yet", MessageStatus.Tone.WAITING,
-            if (message.deliveredAt != null) "Waiting on $name's Porch." else "Waiting for $name's Porch to download it.")
+            if (message.deliveredAt != null) null else "Waiting for $name's Porch to download it.")
         "played" -> MessageStatus("Played ${played(message.playedAt)}", MessageStatus.Tone.PLAYED,
             if (message.replayable == true) null else "The recording was deleted after 90 days.")
         "expired" -> MessageStatus("Never played", MessageStatus.Tone.ENDED, "Not played within a week, so it was removed.")
