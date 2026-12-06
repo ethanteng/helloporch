@@ -3387,6 +3387,20 @@ final class BedsideSetupTests: XCTestCase {
         XCTAssertFalse(shown.viewControllers[0] is SetupCallingViewController, "The touchscreen needs nothing, so setup goes on")
     }
 
+    /// The screens a navigation controller has finished showing, as its delegate hears it.
+    @MainActor private final class ShownScreens: NSObject, UINavigationControllerDelegate {
+        private var shown: [UIViewController] = []
+        func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
+            shown.append(viewController)
+        }
+        /// Whether `screen` is shown, the latest one shown, within `timeout`.
+        func wait(for screen: UIViewController, timeout: TimeInterval = 2) -> Bool {
+            let deadline = Date().addingTimeInterval(timeout)
+            while shown.last !== screen, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            return shown.last === screen
+        }
+    }
+
     /// In a window on the app's scene, so the screen appears and disappears as it does in the app.
     @MainActor private func showing(_ root: UIViewController) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -3398,17 +3412,19 @@ final class BedsideSetupTests: XCTestCase {
 
     @MainActor func testGoingBackFromThePhoneToChooseAgainTurnsTheKeypadBackOff() throws {
         let step = try phoneStep()
-        let navigation = UINavigationController(rootViewController: UIViewController())
+        let root = UIViewController(), shown = ShownScreens()
+        let navigation = UINavigationController(rootViewController: root)
+        navigation.delegate = shown
         let window = try showing(navigation)
         defer { window.isHidden = true }
         navigation.pushViewController(step.screen, animated: false)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        // Popped before UIKit has finished pushing it, the screen never appears or disappears, so going back can't turn
+        // anything off. A busy CI simulator can take longer than 0.1 s to finish the push.
+        XCTAssertTrue(shown.wait(for: step.screen), "The phone screen appears")
         try XCTUnwrap(step.connections().last).update(.ready)
         XCTAssertTrue(step.keypad.enabled)
         navigation.popViewController(animated: false)
-        // The keypad goes off once the screen has disappeared, which a busy CI simulator can take longer than 0.1 s to say.
-        let deadline = Date().addingTimeInterval(2)
-        while step.keypad.enabled, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertTrue(shown.wait(for: root), "Back on the screen before it")
         XCTAssertFalse(step.keypad.enabled, "Going back to choose another way is like Do this later")
         XCTAssertFalse(step.keypad.trying)
     }
@@ -3680,6 +3696,11 @@ final class BedsideSetupTests: XCTestCase {
         XCTAssertTrue(keypad.enabled, "Done is not Do this later")
         XCTAssertFalse(keypad.trying)
         XCTAssertEqual(connections[0].stops, 0, "The keypad that just answered stays connected")
+        // Done dismisses Check the phone with an animation. Left running, it ends in whichever test comes next, where CI
+        // logged it as unbalanced appearance calls while the going-back test failed.
+        let deadline = Date().addingTimeInterval(2)
+        while device.presentedViewController != nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertNil(device.presentedViewController)
     }
 
     @MainActor func testAddYourPhoneAsksForTheirNameAndItsCodeReadsAsTheInvitation() throws {
