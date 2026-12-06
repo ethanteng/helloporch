@@ -165,7 +165,7 @@ private fun ReplaceBedside(app: PorchApplication, onReplace: () -> Unit, onCance
     val number = name?.let { "$it's Porch number" } ?: "This tablet's Porch number"
     AlertDialog(onDismissRequest = onCancel,
         title = { Text("Replace ${name?.let { "$it's Porch" } ?: "this tablet's Porch"}?") },
-        text = { Text("Its keypad, messages and settings are removed. $number and family stay.") },
+        text = { Text("Its keypad, messages and settings will be removed. $number and family stay.") },
         confirmButton = { TextButton(onClick = onReplace) { Text("Replace") } },
         dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } })
 }

@@ -187,7 +187,7 @@ final class PorchContainerViewController: UIViewController {
         let name = FamilyCoordinator.shared.state.flatMap { $0.me.role == .bedside ? $0.householdName : nil }
         let number = name.map { "\($0)'s Porch number" } ?? "This iPad's Porch number"
         let alert = UIAlertController(title: "Replace \(name.map { "\($0)'s Porch" } ?? "this iPad's Porch")?",
-            message: "Its keypad, messages and settings are removed. \(number) and family stay.",
+            message: "Its keypad, messages and settings will be removed. \(number) and family stay.",
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         alert.addAction(UIAlertAction(title: "Replace", style: .destructive) { [weak self] _ in self?.setUpBedside(url, replacing: true) })

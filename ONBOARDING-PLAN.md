@@ -81,7 +81,7 @@ Problems that appear as soon as there's a second real family:
         - Put the receiver back: "Porch heard you hang up."
         - On an iPad not known to lack an M chip, builds with the driver also listen for a Cell2Jack plugged straight in, and turn the phone keypad on if that answers. Porch goes on with whichever answers.
    6. **Add your phone.** A QR code to scan with their iPhone camera, or **Send an invite instead**. This first invite has caregiver access on.
-   7. **Done**, showing the number and how calls to it work: "Only people on the keypad and numbers you allow can call it." Then **Put people on the keypad**.
+   7. **Done**, showing the number. Then **Put people on the keypad**.
 3. A checklist stays at the top of caregiver mode until finished: number, phone keypad, your phone, people on the keypad, drop-in (optional), language and display, **Test ringing**.
 
 **Their relatives** receive invites from the caregiver in Messages: "Join Mom's Porch: https://helloporch.store/join#… If you don't have Porch yet, the link shows you how to get it."
