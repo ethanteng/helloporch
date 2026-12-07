@@ -67,8 +67,8 @@ const parts: GuidePart[] = [
         </p>
         <Defaults
           rows={[
-            ["Drop-in", "On", <Path key="p" steps={["Drop-in", "Allow drop-ins"]} />],
-            ["Who can drop in", "Everyone you invite, with audio and video", <>Each person’s page, or the invitation</>],
+            ["Who can drop in", "People you approve", <Path key="p" steps={["Drop-in"]} />],
+            ["Approved for drop-in", "Everyone you invite, with audio and video", <>Each person’s page, or the invitation</>],
             ["Caregiver access for people you invite", "Off", <>Each person’s page</>],
             ["Calls from unknown numbers", "Blocked", <Path key="p" steps={["Calls", "Block unknown callers"]} />],
             ["How long calls ring", "45 seconds", <><Path steps={["Calls", "Ring before voicemail"]} />, tablet only</>],
@@ -81,7 +81,7 @@ const parts: GuidePart[] = [
             ["Show family when someone was at the tablet", "On, from touches and key presses", <Path key="p" steps={["Privacy", "Show family when someone is at the iPad"]} />],
             ["Check for someone using the camera", "On", <><Path steps={["Privacy", "Check with the camera"]} />, tablet only</>],
             ["Language", "English", <><Path steps={["Display & voice", "Bedside language"]} />, tablet only</>],
-            ["Announcement voice", "Porch’s voice", <><Path steps={["Display & voice", "Announcement voice"]} />, tablet only</>],
+            ["Announcement voice", "Porch’s voice", <><Path steps={["Display & voice", "Announcement voice"]} /> on the tablet, or <UI>Voice</UI> on a caregiver’s phone</>],
             ["Clock", "Day & night", <><Path steps={["Display & voice", "Clock"]} />, tablet only</>],
             ["Keypad", "0 answers and hangs up, 9 turns video off and on, and the other keys are empty", <><Path steps={["People"]} />, tablet only</>],
             ["New keypad calls", "Start as video", <>Their page’s <UI>Porch app</UI>, then <UI>Calls start with</UI>, tablet only</>],
@@ -162,6 +162,24 @@ const parts: GuidePart[] = [
             <UI>Nothing</UI> leaves the key unused.
           </li>
         </ul>
+        <h3>Ring two people with one key</h3>
+        <ol>
+          <li>
+            On the tablet, open <Path steps={["People"]} />, tap an empty key, then{" "}
+            <UI>Use key 1 for something else</UI>.
+          </li>
+          <li>
+            Tap <UI>Group call</UI>, choose two people on Porch and tap <UI>Next</UI>.
+          </li>
+          <li>
+            Check the key: its name, photo, color and whether calls start with <UI>Video</UI> or <UI>Voice</UI>.
+            Tap <UI>Add to key 1</UI>.
+          </li>
+        </ol>
+        <p>
+          Both phones ring. Whoever answers first talks with your loved one, and the other can still join. If
+          no one answers, your loved one can leave one message for both. A group key doesn’t call regular phones.
+        </p>
         <Setting
           rows={[
             ["Default", "Key 0 answers calls, stops drop-ins and hangs up. Key 9 turns the camera off and on. The other keys are empty."],
@@ -233,6 +251,13 @@ const parts: GuidePart[] = [
             If nobody answers, Porch offers to <UI>Leave a message</UI>.
           </li>
           <li>Calls have no time limit.</li>
+          <li>
+            You can switch apps or lock your phone without ending the call. On a video call, your loved one
+            stays in a small floating window. On iPhone, your camera turns off until you return to Porch.
+          </li>
+          <li>
+            To show what’s in front of you, tap the switch-camera button in the corner of your own picture.
+          </li>
         </ul>
         <p>
           People without the app can call your loved one’s <a href="#porch-number">Porch number</a> from a regular phone.
@@ -270,14 +295,21 @@ const parts: GuidePart[] = [
           <li>Drop-ins only connect on their own while the clock is showing on the tablet.</li>
         </ul>
         <h3>Choose who may drop in</h3>
+        <p>
+          Open <UI>Drop-in</UI> and choose <UI>No one</UI>, <UI>People you approve</UI> or <UI>Every call</UI>.
+        </p>
         <ul>
           <li>
-            To pause all drop-in calls, turn off <Path steps={["Drop-in", "Allow drop-ins"]} />.
-            Porch keeps each person’s permissions for when you turn it back on.
+            <UI>No one</UI> pauses all drop-in calls. Porch keeps each person’s permissions for when you choose{" "}
+            <UI>People you approve</UI> again.
           </li>
           <li>
             To change access for one person, tap their name under <UI>Drop-in</UI>, or tap their name under{" "}
             <UI>People</UI> and then <UI>Drop-in</UI>. Turn <UI>Audio</UI> or <UI>Video</UI> on or off.
+          </li>
+          <li>
+            <UI>Every call</UI> lets every call connect without your loved one answering, including calls to the
+            Porch number. It asks for the PIN again. Caregivers can turn it off from the Call tab on their phones.
           </li>
           <li>
             For someone new, choose their drop-in permissions when you invite them, using the{" "}
@@ -293,8 +325,49 @@ const parts: GuidePart[] = [
         </p>
         <Setting
           rows={[
-            ["Default", "On. Everyone you invite can drop in with audio or video, including your own phone from setup."],
+            ["Default", "People you approve. Everyone you invite can drop in with audio or video, including your own phone from setup."],
             ["Change it", <><Path key="p" steps={["Drop-in"]} />, on the tablet or a caregiver’s phone.</>],
+          ]}
+        />
+      </>
+    ),
+  },
+  {
+    id: "away",
+    title: "When your loved one is away",
+    body: (
+      <>
+        <p>
+          If your loved one is in the hospital or staying somewhere else, <strong>Away</strong> sends their calls
+          to one family member’s Porch app instead of ringing the tablet.
+        </p>
+        <ol>
+          <li>
+            Open <Path steps={["Calls", "Away"]} />, on the tablet or a caregiver’s phone.
+          </li>
+          <li>
+            Under <UI>Calls ring</UI>, choose who takes the calls.
+          </li>
+          <li>
+            Under <UI>Until</UI>, choose <UI>Tomorrow, 9 AM</UI>, <UI>In a week</UI>, <UI>Choose a day</UI> or{" "}
+            <UI>Until you turn it off</UI>. Tap <UI>Start</UI>.
+          </li>
+        </ol>
+        <ul>
+          <li>
+            Calls to the Porch number and Porch calls from the rest of the family ring that person. Calls from the
+            tablet work as usual.
+          </li>
+          <li>No one can drop in while Away is on.</li>
+          <li>
+            Family phones show <UI>Calls go to [Name]</UI>. Caregivers and the person taking the calls can tap{" "}
+            <UI>End</UI> there to end Away early.
+          </li>
+        </ul>
+        <Setting
+          rows={[
+            ["Default", "Off."],
+            ["Change it", <><Path key="p" steps={["Calls", "Away"]} />, on the tablet or a caregiver’s phone. A chosen day ends at 9 AM, up to 90 days ahead.</>],
           ]}
         />
       </>
@@ -527,6 +600,36 @@ const parts: GuidePart[] = [
     ),
   },
   {
+    id: "translation",
+    title: "Translate a call",
+    body: (
+      <>
+        <ol>
+          <li>
+            During a call with your loved one, tap <UI>Translate</UI> on your phone.
+          </li>
+          <li>
+            Talk as you usually do, even mixing languages. Porch says your words in your loved one’s language
+            and theirs in English. The tablet shows what Porch says.
+          </li>
+          <li>
+            Tap <UI>Translating</UI> to change the language, see the conversation or tap{" "}
+            <UI>Stop translating</UI>.
+          </li>
+        </ol>
+        <p>
+          If you’ve <a href="#your-voice">recorded your voice</a>, your loved one hears your words in it.
+        </p>
+        <Setting
+          rows={[
+            ["Default", "Off at the start of every call. Porch translates into the tablet’s language."],
+            ["Privacy", "What’s said is translated as it happens and isn’t kept."],
+          ]}
+        />
+      </>
+    ),
+  },
+  {
     id: "abroad",
     title: "Call family in other countries",
     body: (
@@ -567,8 +670,9 @@ const parts: GuidePart[] = [
             characters), Cantonese, Spanish, Tagalog, Korean or Hebrew.
           </li>
           <li>
-            Under <UI>Announcement voice</UI>, choose one of Porch’s voices (marked Natural)
-            or a voice on the tablet. Tap <UI>Preview announcement</UI> to listen.
+            Under <UI>Announcement voice</UI>, choose one of Porch’s voices (marked Natural), a{" "}
+            <a href="#your-voice">family member’s voice</a> or a voice on the tablet. Tap{" "}
+            <UI>Preview announcement</UI> to listen.
           </li>
           <li>
             Under <UI>Clock</UI>, choose <UI>Dark</UI> or <UI>Day &amp; night</UI>. With <UI>Day &amp; night</UI>,
@@ -585,9 +689,42 @@ const parts: GuidePart[] = [
         <Setting
           rows={[
             ["Default", "English, Porch’s voice and the Day & night clock."],
-            ["Change it", "Tablet only."],
+            ["Change it", <>Tablet only, except the voice: caregivers can also choose it under <UI>Voice</UI> on their phones.</>],
             ["Use a tablet voice", <>Choose <UI>System default</UI> or select a voice from the list.</>],
             ["Android", <>If Porch says no voice is available for a language, add one in Android’s <UI>Settings</UI>, under <UI>Accessibility</UI>, <UI>Text-to-speech output</UI>.</>],
+          ]}
+        />
+      </>
+    ),
+  },
+  {
+    id: "your-voice",
+    title: "Use your own voice",
+    body: (
+      <>
+        <p>
+          Caregivers can record their own voice. The tablet then makes its announcements in it, and on a{" "}
+          <a href="#translation">translated call</a>, your loved one hears your words in your voice.
+        </p>
+        <ol>
+          <li>
+            On your phone, open caregiver mode, tap <UI>Voice</UI>, then <UI>Your voice</UI>.
+          </li>
+          <li>
+            Somewhere quiet, tap <UI>Start</UI> and read the text aloud for about a minute. Tap <UI>Stop</UI>.
+          </li>
+          <li>
+            Listen back, check <UI>This is my voice</UI>, and tap <UI>Use my voice</UI>.
+          </li>
+        </ol>
+        <p>
+          To change the announcement voice again, choose another one under <UI>Voice</UI>. To delete yours, tap{" "}
+          <UI>Remove my voice</UI>.
+        </p>
+        <Setting
+          rows={[
+            ["Who can record", "Each caregiver, for their own voice only."],
+            ["Privacy", <>The recording is deleted once the voice is made. See the <Link href="/privacy">privacy policy</Link>.</>],
           ]}
         />
       </>
@@ -664,6 +801,10 @@ const parts: GuidePart[] = [
             <UI>This iPad</UI> says whether the phone is connected. If the phone buttons stop working, test them
             again under <Path steps={["This iPad", "Check the phone"]} />, or <UI>Connect the phone</UI> if it isn’t
             connected. On Android, use <UI>This tablet</UI> instead of <UI>This iPad</UI>.
+          </li>
+          <li>
+            If the phone stays disconnected for 10 minutes, caregivers get a notification and see{" "}
+            <UI>Phone not connected</UI> on their Call tab. Tap it to see what to check.
           </li>
         </ul>
         <Setting
