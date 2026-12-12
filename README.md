@@ -189,6 +189,6 @@ The browser call page at `/call` and its token route, `/api/calls/token`, come f
 
 ## License
 
-Copyright © 2026 Ethan Teng Consulting LLC. All rights reserved.
+Copyright © 2026 Baud Studios. All rights reserved.
 
 This is proprietary software. The repository is public so it can be viewed, but you get no license to use, copy, modify or distribute it. See [LICENSE](LICENSE). Third-party components keep their own licenses. The app lists the ones it includes in **Settings → Porch → Acknowledgements**.
