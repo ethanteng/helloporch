@@ -12,7 +12,7 @@ export const metadata: Metadata = pageMetadata({
   image: { url: "/og/home.jpg", alt: "HelloPorch: video calling for people who struggle with phones." },
 });
 
-const updated = "November 27, 2026";
+const updated = "December 12, 2026";
 // Where privacy questions and deletion requests go.
 const contact = "privacy@helloporch.store";
 
@@ -471,6 +471,10 @@ export default function PrivacyPage() {
             <p>
               Questions, or a request to see or delete your information? Email{" "}
               <a href={`mailto:${contact}`}>{contact}</a>. We’ll reply within 30 days.
+            </p>
+            <p>
+              Porch is made by <a href="https://baudstudios.com">Baud Studios</a>, the business name of Ethan Teng
+              Consulting LLC, which is responsible for your information under this policy.
             </p>
           </section>
         </div>
