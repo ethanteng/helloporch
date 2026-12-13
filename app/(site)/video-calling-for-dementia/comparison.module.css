@@ -1,0 +1,205 @@
+.main {
+  display: grid;
+  gap: clamp(56px, 8vw, 100px);
+  padding: clamp(24px, 4vw, 48px) clamp(16px, 5vw, 64px) clamp(64px, 8vw, 100px);
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr);
+  align-items: center;
+  gap: clamp(28px, 6vw, 88px);
+}
+
+.heroCopy,
+.sectionIntro {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+}
+
+.hero h1,
+.sectionIntro h2 {
+  font: 400 clamp(38px, 5vw, 58px) / 1.06 var(--serif);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.hero h1 {
+  font-size: clamp(48px, 6.4vw, 86px);
+  line-height: 1.01;
+}
+
+.hero h1 em {
+  color: var(--tomato-deep);
+}
+
+.heroCopy p,
+.sectionIntro p {
+  max-width: 64ch;
+  color: var(--muted-2);
+  font: 400 clamp(17px, 2vw, 20px) / 1.6 var(--sans);
+  text-wrap: pretty;
+}
+
+.actionLink {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+
+.demo {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 340px);
+  margin: 0 auto;
+  padding: 10px 10px 16px;
+  border-radius: 28px;
+  background: var(--paper);
+}
+
+.video video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  border-radius: 20px;
+  background: var(--ink);
+}
+
+.demo figcaption {
+  padding-inline: 10px;
+  font: 400 16px/1.5 var(--sans);
+  color: var(--muted-2);
+}
+
+.demo figcaption strong {
+  color: var(--ink);
+}
+
+.walkthrough {
+  margin-top: 8px;
+}
+
+.walkthrough summary {
+  width: fit-content;
+  color: var(--tomato-deep);
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+
+.walkthrough summary:hover {
+  text-decoration: underline;
+}
+
+.walkthrough ul {
+  padding-inline-start: 20px;
+  margin-top: 8px;
+}
+
+.walkthrough li + li {
+  margin-top: 4px;
+}
+
+.section {
+  display: grid;
+  gap: 24px;
+  scroll-margin-top: 24px;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  border: 1px solid color-mix(in oklab, var(--ink) 16%, transparent);
+  border-radius: 22px;
+  background: var(--paper);
+}
+
+.tableScroll:focus-visible {
+  outline: 2px solid var(--tomato-deep);
+  outline-offset: 4px;
+}
+
+.scrollHint {
+  display: none;
+}
+
+.table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font: 400 16px/1.5 var(--sans);
+}
+
+.table th,
+.table td {
+  padding: 16px clamp(12px, 2vw, 24px);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table thead {
+  background: var(--honey);
+}
+
+.table tbody tr {
+  border-top: 1px solid color-mix(in oklab, var(--ink) 15%, transparent);
+}
+
+.table th:first-child {
+  position: sticky;
+  left: 0;
+  width: 17%;
+  background: var(--paper);
+  border-right: 1px solid color-mix(in oklab, var(--ink) 15%, transparent);
+}
+
+.table thead th:first-child {
+  background: var(--honey);
+}
+
+.cost {
+  margin-top: 6px;
+  color: var(--muted-2);
+  font-size: 0.94em;
+}
+
+.trySection {
+  max-width: 820px;
+}
+
+.steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-inline-start: 24px;
+  color: var(--muted-2);
+  font: 400 17px/1.6 var(--sans);
+}
+
+.pilot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 40px;
+  justify-content: space-between;
+  align-items: center;
+  padding: clamp(24px, 5vw, 48px);
+  border-radius: 28px;
+  background: var(--honey);
+}
+
+@media (max-width: 840px) {
+  .scrollHint {
+    display: block;
+    margin-bottom: -12px;
+    color: var(--muted-2);
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 700px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

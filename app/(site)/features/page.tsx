@@ -87,6 +87,7 @@ export default function FeaturesPage() {
               You’ll also need a big-button corded phone, a Cell2Jack, a USB-C hub, and a USB-C charger and cables.
               HelloPorch provides an extra adapter for iPads. See the <Link href="/pilot">full pilot hardware checklist</Link>.
             </p>
+            <p><Link href="/video-calling-for-dementia">Compare video calling options for a parent with dementia</Link>.</p>
           </section>
 
           <Story />
