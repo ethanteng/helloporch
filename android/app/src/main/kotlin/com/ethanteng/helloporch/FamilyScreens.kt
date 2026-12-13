@@ -450,8 +450,9 @@ internal fun familyStatus(link: FamilyLinks.Link?): Pair<String, Boolean> {
     if (link?.accessRemoved == true) return "This phone was removed from this family." to false
     link?.error?.let { return it to false }
     val state = link?.state ?: return "Connecting…" to false
-    // Its calls go elsewhere whether or not the bedside is ready, and the household is busy on a call it forwarded.
-    state.away?.let { return (if (state.busy) "On a call" else it.status(state.me.id)) to false }
+    // Its calls ring a family member, so whether the bedside is open, on a call, or anyone is there doesn't matter
+    // meanwhile, as on iOS.
+    state.away?.let { return it.status(state.me.id) to false }
     // Answering takes the bedside off ringing, so its being on a call comes before whether it's ready. A call it drops
     // ends once it stops checking in, and then it isn't ready. One it isn't on only keeps Call off.
     if (state.bedsideIsOnCall) return "On a call" to false
@@ -464,12 +465,11 @@ internal fun familyStatus(link: FamilyLinks.Link?): Pair<String, Boolean> {
     return "Porch is open" to false
 }
 
-/** Where the bedside's calls go, while it's away and its card says so, with the forwarding phone beside it: not during a
- * call, and not while the family can't be reached. */
+/** Where the bedside's calls go, while it's away and its card says so, with the forwarding phone beside it: not while
+ * the family can't be reached. */
 private fun forwarding(link: FamilyLinks.Link?): BedsideAway? {
     if (link == null || link.accessRemoved || link.error != null) return null
-    val state = link.state ?: return null
-    return state.away?.takeIf { !state.busy }
+    return link.state?.away
 }
 
 /** What a family is called on this phone's screens: what this phone calls it, or its household's name. */
