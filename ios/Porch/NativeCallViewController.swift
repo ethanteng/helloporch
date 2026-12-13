@@ -920,7 +920,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
                 if self.contact.phoneNumber != nil && !self.familyAccepted {
                     self.fallbackTask = Task { await self.switchToPhone() }
                 } else {
-                    self.finish(message: "No one joined. Returning to the clock…")
+                    self.finish(message: self.returning("No one joined."))
                 }
             }
         } catch {
@@ -942,14 +942,29 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
             personPhoto.isHidden = false
             placeholder.text = BedsideText.error(error.localizedDescription)
             setControlsEnabled(false)
-            endButton.configuration?.title = BedsideText.string("Back to clock")
+            endButton.configuration?.title = closeTitle
         }
     }
 
+    /// The bedside's own calls and its calls with family. A family phone has no clock or keypad to mention, as on Android.
+    private var onBedside: Bool { familySession?.credential.role != .family }
+    /// "Call ended. Returning to the clock…" on the bedside, and "…to Porch" on a family phone.
+    func returning(_ sentence: String) -> String {
+        onBedside ? "\(sentence) Returning to the clock…" : "\(sentence) Returning to Porch…"
+    }
+    /// The end button once a failure keeps the screen up to explain it.
+    var closeTitle: String { BedsideText.string(onBedside ? "Back to clock" : "Close") }
+    /// The bedside's keys for this call. Nil on a family phone.
+    func keypadHintText(loadSlots: () -> CallSlots) -> String? {
+        guard onBedside else { return nil }
+        let slots = loadSlots()
+        let text = [slots.digit(for: .callControl).map { BedsideText.string("Key %@: hang up", CallSlots.symbol(for: $0)) }, call.mode == .video && !isPhoneCall && !beginWithPhoneFallback ? slots.digit(for: .toggleVideo).map { BedsideText.string("Key %@: video off / on", CallSlots.symbol(for: $0)) } : nil].compactMap { $0 }.joined(separator: " · ")
+        return text.isEmpty ? nil : text
+    }
+
     private func updateKeypadHint() {
-        let slots = (try? CallSlots.load()) ?? CallSlots()
-        keypadHint.text = [slots.digit(for: .callControl).map { BedsideText.string("Key %@: hang up", CallSlots.symbol(for: $0)) }, call.mode == .video && !isPhoneCall && !beginWithPhoneFallback ? slots.digit(for: .toggleVideo).map { BedsideText.string("Key %@: video off / on", CallSlots.symbol(for: $0)) } : nil].compactMap { $0 }.joined(separator: " · ")
-        keypadHint.isHidden = keypadHint.text?.isEmpty != false
+        keypadHint.text = keypadHintText { (try? CallSlots.load()) ?? CallSlots() }
+        keypadHint.isHidden = keypadHint.text == nil
     }
     private func refresh(source: Room? = nil) {
         guard !isEnding, !hasFailed, source == nil || source === room else { return }
@@ -1168,7 +1183,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         let phoneGuest = familySession?.call.source == "porch" && peers.contains { $0.kind == .sip }
         let speech = speaking || phoneGuest || room.localParticipant.isSpeaking || peers.contains { $0.isSpeaking }
         if inactivity.update(at: ProcessInfo.processInfo.systemUptime, connected: connected, speaking: speech) {
-            finish(message: "Call ended. Returning to the clock…")
+            finish(message: returning("Call ended."))
         }
     }
 
@@ -1183,7 +1198,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
     }
 
     private func finishPhoneCall() {
-        finish(message: hasConnectedPeer ? "Call ended. Returning to the clock…" : "The phone call ended before it was answered.")
+        finish(message: hasConnectedPeer ? returning("Call ended.") : "The phone call ended before it was answered.")
     }
 
     @objc private func endCall() {
@@ -1353,7 +1368,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
             self.translation?.peopleChanged()
             // The translator isn't someone to stay on the call with.
             if self.hasConnectedPeer, !self.people.contains(where: { !bedside || $0.kind != .sip }) {
-                self.finish(message: "Call ended. Returning to the clock…")
+                self.finish(message: self.returning("Call ended."))
             } else {
                 if bedside, self.hasConnectedPeer, kind != .sip, kind != .agent, let name, !name.isEmpty { self.noteLeft(name) }
                 self.refresh()
@@ -1401,7 +1416,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
     nonisolated func room(_ room: Room, didDisconnectWithError error: LiveKitError?) {
         Task { @MainActor [weak self] in
             guard let self, room === self.room, !self.isEnding, !self.isSwitchingToPhone, self.mediaReady else { return }
-            self.finish(message: "The call disconnected. Returning to the clock…")
+            self.finish(message: self.returning("The call disconnected."))
         }
     }
 
@@ -1454,7 +1469,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
             hasFailed = true; ringback.stop(); announcement?.stop()
             statusLabel.text = BedsideText.string("Microphone access is required.")
             placeholder.text = BedsideText.string("Allow Porch's microphone in Settings to make a phone call.")
-            endButton.configuration?.title = BedsideText.string("Back to clock")
+            endButton.configuration?.title = closeTitle
             localVideo.track = nil
             localVideo.isHidden = true
             CallScreenLayout.releaseSelfView(in: view)
@@ -1486,7 +1501,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
                     hasFailed = true; ringback.stop(); announcement?.stop()
                     statusLabel.text = BedsideText.string("Couldn't switch to their phone.")
                     placeholder.text = BedsideText.error(error.localizedDescription)
-                    endButton.configuration?.title = BedsideText.string("Back to clock")
+                    endButton.configuration?.title = closeTitle
                     localVideo.track = nil
                     localVideo.isHidden = true
                     CallScreenLayout.releaseSelfView(in: view)
@@ -1576,7 +1591,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
             isSwitchingToPhone = false
             statusLabel.text = BedsideText.string("Couldn't connect their phone.")
             placeholder.text = BedsideText.error(error.localizedDescription)
-            endButton.configuration?.title = BedsideText.string("Back to clock")
+            endButton.configuration?.title = closeTitle
             // End call also cleans up any telephone leg created before failure.
         }
     }

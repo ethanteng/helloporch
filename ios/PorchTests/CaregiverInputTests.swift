@@ -2388,6 +2388,33 @@ final class BackgroundCallTests: XCTestCase {
     }
 }
 
+/// A family phone uses the bedside's call screen, but has no clock or keypad to mention, as on Android.
+final class CallScreenWordingTests: XCTestCase {
+    @MainActor private func screen(on role: PorchExperience) throws -> NativeCallViewController {
+        let json = #"{"id":"wording-test","from":"me","to":"bedside","mode":"video","kind":"call","state":"ringing","createdAt":1,"expiresAt":9007199254740991,"callerName":"Mom"}"#
+        let record = try JSONDecoder().decode(FamilyCallRecord.self, from: Data(json.utf8))
+        let credential = FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "me.test-secret-no-network", role: role)
+        // Do not load the view: no network, permissions, audio or call.
+        return try NativeCallViewController.paired(FamilyCallSession(credential: credential, call: record, peerName: "Mom"))
+    }
+
+    @MainActor func testAFamilyPhoneSaysCloseAndReturningToPorchWithNoKeys() throws {
+        let phone = try screen(on: .family)
+        XCTAssertEqual(phone.closeTitle, "Close")
+        XCTAssertEqual(phone.returning("No one joined."), "No one joined. Returning to Porch…")
+        XCTAssertEqual(phone.returning("Call ended."), "Call ended. Returning to Porch…")
+        XCTAssertNil(phone.keypadHintText {
+            XCTFail("A family phone should not load bedside keypad slots")
+            return CallSlots()
+        })
+
+        let bedside = try screen(on: .bedside)
+        XCTAssertEqual(bedside.closeTitle, BedsideText.string("Back to clock"))
+        XCTAssertEqual(bedside.returning("The call disconnected."), "The call disconnected. Returning to the clock…")
+        XCTAssertEqual(bedside.keypadHintText { CallSlots() }, [BedsideText.string("Key %@: hang up", "0"), BedsideText.string("Key %@: video off / on", "9")].joined(separator: " · "))
+    }
+}
+
 /// Exercise the pinned SDK's real teardown: identity/attributes disappear as
 /// soon as the delegate returns, before a queued main-actor callback can run.
 final class PhoneFallbackHangupTests: XCTestCase {
