@@ -154,6 +154,10 @@ function snapshot(house: Household, me: Member, now: number, pushable: Pushable 
     ? { id: call.id, title: callTitle(house, call), kind: call.kind, state: call.state, ...(call.acceptedAt !== undefined ? { acceptedAt: call.acceptedAt } : {}) } : undefined;
   // The bedside's desk phone, once it's been out long enough that caregivers were told, until it's back.
   const bedsidePhone = me.role === "family" && me.caregiver ? publicBedsidePhone(house) : undefined;
+  // Whether the bedside itself is on the household's call, ringing or answered, which family cards say. Answering takes
+  // it off ringing, so it isn't online meanwhile. A call forwarded while it's away, or one it left that goes on, keeps
+  // the household busy without it. Always sent to family devices, so they can tell false from an older server.
+  const bedsideOnCall = !!call && call.state !== "ended" && !!bedside && presentMembers(call).includes(bedside.id);
   // Drop-ins are off while the bedside is away, so family apps don't offer them. Caregiver screens keep the setting itself,
   // which comes back when Away ends: phones get it in adminState, and the bedside builds its own from this snapshot.
   const paused = !!away && me.role === "family";
@@ -181,6 +185,7 @@ function snapshot(house: Household, me: Member, now: number, pushable: Pushable 
     ...(me.role === "family" && attendanceShared(house) && bedside?.attendedAt !== undefined ? { bedsideAttendedAt: bedside.attendedAt } : {}),
     ...(bedsideCall ? { bedsideCall } : {}),
     ...(bedsidePhone ? { bedsidePhone } : {}),
+    ...(me.role === "family" ? { bedsideOnCall } : {}),
     // Caregivers on a family phone can add a regular phone number to their call with the bedside.
     ...(canAddPhoneGuests(me) ? { canAddPhoneGuests: true } : {}),
     // The rest of the family on Porch, so someone on a call with the bedside can ring them in. Names only. Someone on Do

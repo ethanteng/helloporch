@@ -30,6 +30,7 @@
       "override": {}
     },
     "waitingMessages": 0,
+    "bedsideOnCall": false,
     "family": [
       {
         "id": "00000000-0000-4000-8000-000000000003",

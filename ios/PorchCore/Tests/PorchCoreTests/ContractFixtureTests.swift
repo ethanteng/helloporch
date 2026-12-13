@@ -32,6 +32,9 @@ final class ContractFixtureTests: XCTestCase {
         let answered = try decode(FamilySnapshot.self, try fixture("family-answered-call")["state"])
         XCTAssertEqual(answered.call?.state, "accepted"); XCTAssertEqual(answered.call?.expiresAt, 9007199254740991)
         XCTAssertNil(family.away); XCTAssertNil(answered.call?.forwarded)
+        // Mom is on these calls from the moment hers rings, and on none before.
+        XCTAssertFalse(family.bedsideIsOnCall); XCTAssertTrue(ringing.bedsideIsOnCall); XCTAssertTrue(answered.bedsideIsOnCall)
+        XCTAssertEqual(family.bedsideOnCall, false, "sent when it's false, so it isn't taken for an older server")
     }
 
     /// Lee's phone rings with Ethan's video call to Mom, who is away until a day later: calls ring Lee instead.
@@ -46,6 +49,8 @@ final class ContractFixtureTests: XCTestCase {
         // Drop-ins are off while away.
         XCTAssertFalse(lee.dropInEnabled); XCTAssertFalse(lee.canDropIn(.voice)); XCTAssertFalse(lee.canDropIn(.video))
         XCTAssertEqual(AwayText.status(try XCTUnwrap(lee.away), me: lee.me.id), "Calls ring you")
+        // The household is busy, but not with Mom.
+        XCTAssertTrue(lee.busy); XCTAssertFalse(lee.bedsideIsOnCall)
     }
 
     func testCaregiverStateAndErrorsDecode() throws {

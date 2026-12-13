@@ -362,7 +362,15 @@ data class FamilySnapshot(
     val bedsidePhone: BedsidePhone? = null,
     /** Everyone: where calls to the bedside go while it's away. Older servers don't send it. */
     val away: BedsideAway? = null,
+    /** Family devices: set while the bedside itself is on the household's call, ringing or answered. Older servers
+     * don't send it. */
+    val bedsideOnCall: Boolean? = null,
 ) {
+    /** Whether the bedside's card says it's on a call. A call forwarded while it's away, or one it left that goes on,
+     * keeps the household busy without it. Older servers only say whether the household is busy. */
+    val bedsideIsOnCall: Boolean
+        get() = bedsideOnCall ?: busy
+
     /** The language to report after a caregiver saves `language`, or null when the server already has it or can't keep it. */
     fun languageToReport(language: BedsideLanguage): BedsideLanguage? {
         val known = bedsideLanguage ?: return null

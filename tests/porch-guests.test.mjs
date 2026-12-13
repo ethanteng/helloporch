@@ -180,6 +180,7 @@ test('the call goes on while two people remain: Ethan can leave Mom and David ta
   f.livekit.leave(room,ids.ethan);
   const left=await f.json('endCall',{callID},ethan.credential);
   assert.equal(left.state.call,null); assert.equal(left.state.busy,true);
+  assert.equal(left.state.bedsideOnCall,true,"Mom's card says she's still on it");
   assert.deepEqual(f.livekit.deleted,[]);
   assert.equal((await f.send('joinCall',{callID},ethan.credential)).status,410,"he can't rejoin");
   assert.equal((await f.json('poll',{available:true},bedside.credential)).state.call.state,'accepted');
@@ -212,7 +213,10 @@ test("Mom's hang-up leaves Ethan and David talking, and David's leaves Mom and E
   const mom=await g.json('endCall',{callID:other.callID},other.bedside.credential);
   assert.equal(mom.state.call,null);
   assert.equal((await g.send('joinCall',{callID:other.callID},other.bedside.credential)).status,410);
-  assert.equal((await g.json('poll',{available:true},other.ethan.credential)).state.call.bedsideLeft,true);
+  const afterMom=(await g.json('poll',{available:true},other.ethan.credential)).state;
+  assert.equal(afterMom.call.bedsideLeft,true);
+  // The household is still busy, but Mom's card no longer says she's on a call.
+  assert.equal(afterMom.busy,true); assert.equal(afterMom.bedsideOnCall,false);
   assert.deepEqual(g.livekit.deleted,[]);
   assert.equal((await g.send('addPorchGuest',{callID:other.callID,memberID:other.ids.david},other.ethan.credential)).status,409,'nobody new joins without Mom');
 });

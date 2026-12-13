@@ -148,6 +148,26 @@ test('a family call to the bedside rings the person taking its calls, named for 
   assert.deepEqual(history.map(c => [c.direction, c.via, c.name, c.outcome, c.forwardedTo]), [['incoming', 'porch', 'Tom', 'answered', 'Linda']]);
 });
 
+test("a forwarded call keeps the household busy, but family cards don't say the bedside is on it, before or after Away ends", async () => {
+  const f = fixture(), bedside = await f.setup();
+  const tom = await f.join(bedside, 'Tom', { permissions: { audio: true, video: true } }), linda = await f.join(bedside, 'Linda');
+  await f.json('setAway', { memberID: id(linda), until: null }, bedside.credential, '123456');
+  await f.voip(linda, 'a');
+  const call = (await f.json('startCall', { targetID: id(bedside), mode: 'voice', kind: 'call' }, tom.credential)).state.call;
+  await f.json('acceptCall', { callID: call.id, available: true }, linda.credential);
+  const during = (await f.json('poll', { available: true }, tom.credential)).state;
+  assert.equal(during.busy, true); assert.equal(during.bedsideOnCall, false);
+  await f.json('endAway', {}, linda.credential);
+  const after = (await f.json('poll', { available: true }, tom.credential)).state;
+  assert.equal(after.away, undefined); assert.equal(after.busy, true); assert.equal(after.bedsideOnCall, false);
+  // A call the bedside places is one it's on, from the moment it rings.
+  await f.json('endCall', { callID: call.id }, tom.credential);
+  await f.json('poll', { available: true }, bedside.credential);
+  await f.json('startCall', { targetID: id(linda), mode: 'voice', kind: 'call' }, bedside.credential);
+  assert.equal((await f.json('poll', { available: true }, tom.credential)).state.bedsideOnCall, true);
+  assert.equal((await f.json('poll', { available: true }, bedside.credential)).state.bedsideOnCall, undefined, 'only family cards need it');
+});
+
 test('the person taking the calls still rings the bedside themselves, but never drops in', async () => {
   const f = fixture(), bedside = await f.setup(), linda = await f.join(bedside, 'Linda', { permissions: { audio: true, video: true } });
   await f.json('setAway', { memberID: id(linda), until: null }, bedside.credential, '123456');

@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -34,6 +35,10 @@ class ContractFixtureTest {
         // An answered call has no time limit: Number.MAX_SAFE_INTEGER, more than 32 bits.
         val answered = snapshot("family-answered-call")
         assertEquals("accepted", answered.call?.state); assertEquals(9007199254740991L, answered.call?.expiresAt)
+        // Mom is on these calls from the moment hers rings, and on none before.
+        assertFalse(family.bedsideIsOnCall); assertTrue(ringing.bedsideIsOnCall); assertTrue(answered.bedsideIsOnCall)
+        assertEquals(false, family.bedsideOnCall, "sent when it's false, so it isn't taken for an older server")
+        assertTrue(family.copy(busy = true, bedsideOnCall = null).bedsideIsOnCall, "an older server only says the household is busy")
     }
 
     /** Mom is away with her calls going to Lee until a day later, and Lee's Android phone rings with Ethan's video call
@@ -51,6 +56,8 @@ class ContractFixtureTest {
         assertEquals(emptyList(), ringing.dropInModes, "Drop in is off while away")
         assertNull(CallGuestRules.bedsideID(call!!, ringing.me.id), "no bedside to add people or translate for")
         assertFalse(CallGuestRules.withBedside(call))
+        // The household is busy, but not with Mom.
+        assertTrue(ringing.busy); assertFalse(ringing.bedsideIsOnCall)
     }
 
     @Test fun caregiverStateAndErrorsDecode() {
