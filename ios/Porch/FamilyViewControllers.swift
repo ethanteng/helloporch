@@ -66,7 +66,7 @@ final class FamilyHomeViewController: CaregiverFormViewController {
         let cards: [Card]
         let starting: Bool
         let ringing: Bool
-        let largeText: Bool
+        let textSize: UIContentSizeCategory
         /// The cards' width, which decides how their call buttons fit.
         let width: CGFloat
     }
@@ -90,8 +90,15 @@ final class FamilyHomeViewController: CaregiverFormViewController {
     }
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // The first cards are drawn before layout, for the screen's width; rotating or a split view changes it too.
-        if let displayed, abs(form.bounds.width.rounded() - displayed.width) >= 1 { refresh() }
+        if displayed?.width != callCardWidth { refresh() }
+    }
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        if displayed?.width != callCardWidth { refresh() }
+    }
+    private var callCardWidth: CGFloat {
+        // The form fills the safe area with 24 points on each side, up to its maximum width.
+        min(view.bounds.inset(by: view.safeAreaInsets).width - 48, 760).rounded(.down)
     }
     @objc private func refreshPushStatus() { displayed = nil; refresh() }
     /// Joining from the Call tab, before this phone is in any family.
@@ -161,8 +168,8 @@ final class FamilyHomeViewController: CaregiverFormViewController {
                         callable: link?.error == nil && (bedside?.online == true || (away != nil && !taking)) && state?.busy == false, dropIns: dropIns, everyCall: everyCall,
                         liveCall: state?.me.caregiver == true ? state?.bedsideCall : nil,
                         phoneOut: state?.me.caregiver == true ? state?.bedsidePhone : nil, away: notice)
-        }, starting: starting, ringing: SystemIncomingCalls.shared.hasCall, largeText: traitCollection.preferredContentSizeCategory.isAccessibilityCategory,
-           width: (form.bounds.width > 0 ? form.bounds.width : min(view.bounds.width - 48, 760)).rounded())
+        }, starting: starting, ringing: SystemIncomingCalls.shared.hasCall, textSize: traitCollection.preferredContentSizeCategory,
+           width: callCardWidth)
         for credential in credentials {
             let (text, present, away) = Self.status(of: coordinator.link(for: credential)), label = statusLine(for: credential)
             let font = PorchStyle.font(16, weight: present || away ? .semibold : .regular)
@@ -191,9 +198,13 @@ final class FamilyHomeViewController: CaregiverFormViewController {
             join.addAction(UIAction { [weak self] _ in self?.showPairing() }, for: .touchUpInside)
             cards.addArrangedSubview(join); return
         }
-        for (credential, card) in zip(credentials, next.cards) { cards.addArrangedSubview(view(for: card, credential: credential, in: next)) }
+        let rendered = zip(credentials, next.cards).map { credential, card in
+            view(for: card, credential: credential, in: next)
+        }
+        layoutCallButtons(rendered.compactMap(\.callRow), in: next)
+        for (card, _) in rendered { cards.addArrangedSubview(card) }
     }
-    private func view(for card: Card, credential: FamilyCredential, in presentation: Presentation) -> UIView {
+    private func view(for card: Card, credential: FamilyCredential, in presentation: Presentation) -> (view: UIView, callRow: UIStackView?) {
         let name = PorchStyle.label(card.name, size: 21, color: PorchStyle.ink)
         name.font = PorchStyle.titleFont(24)
         name.accessibilityTraits = .header
@@ -214,6 +225,7 @@ final class FamilyHomeViewController: CaregiverFormViewController {
             group.accessibilityIdentifier = "family.notices"
             views.insert(group, at: 0)
         } else if let notice = notices.first { views.insert(notice, at: 0) }
+        var callRow: UIStackView?
         if card.removed {
             // A family that removed this phone can't reach it again. Taking it off leaves the others as they are.
             let remove = PorchStyle.button("Remove from this phone", symbol: "minus.circle", filled: false)
@@ -221,7 +233,9 @@ final class FamilyHomeViewController: CaregiverFormViewController {
             remove.addAction(UIAction { [weak self] _ in self?.confirmRemoval(of: credential, named: card.family ?? PorchDevice.familyName(credential)) }, for: .touchUpInside)
             views.append(remove)
         } else if card.connected, let bedside = FamilyCoordinator.shared.state(for: credential)?.people.first(where: { $0.role == .bedside }) {
-            views.append(callButtons(card, bedside: bedside, credential: credential, in: presentation))
+            let row = callButtons(card, bedside: bedside, credential: credential, in: presentation)
+            views.append(row)
+            callRow = row
         }
         let stack = UIStackView(arrangedSubviews: views)
         stack.axis = .vertical; stack.spacing = 16
@@ -230,19 +244,24 @@ final class FamilyHomeViewController: CaregiverFormViewController {
         stack.backgroundColor = PorchStyle.surface
         stack.layer.cornerRadius = 20
         stack.accessibilityIdentifier = "family.card"
-        return stack
+        return (stack, callRow)
     }
+    private var callButtonFont: UIFont {
+        UIFontMetrics(forTextStyle: .body).scaledFont(for: PorchFonts.sans(17, weight: .semibold), compatibleWith: traitCollection)
+    }
+
     /// Call, Video and, when it's approved for this phone, Drop in. Approved for both, Drop in asks which.
-    private func callButtons(_ card: Card, bedside: FamilyPerson, credential: FamilyCredential, in presentation: Presentation) -> UIView {
+    private func callButtons(_ card: Card, bedside: FamilyPerson, credential: FamilyCredential, in presentation: Presentation) -> UIStackView {
         // While another family's call rings or is on, CallKit has it: a call from here would be cut off.
         let enabled = card.callable && !presentation.starting && !presentation.ringing
+        let font = callButtonFont
         func button(_ title: String, symbol: String, filled: Bool, label: String, identifier: String) -> UIButton {
             let button = PorchStyle.button(title, symbol: symbol, filled: filled)
             button.configuration?.imagePadding = 6
             button.configuration?.contentInsets = .init(top: 12, leading: 8, bottom: 12, trailing: 8)
             button.configuration?.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
             button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-                var attributes = PorchStyle.centeredTextAttributes(attributes); attributes.font = PorchStyle.font(17, weight: .semibold); return attributes
+                var attributes = PorchStyle.centeredTextAttributes(attributes); attributes.font = font; return attributes
             }
             if !filled { button.configuration?.background.strokeColor = PorchStyle.border; button.configuration?.background.strokeWidth = 1.5 }
             button.accessibilityLabel = label
@@ -271,18 +290,37 @@ final class FamilyHomeViewController: CaregiverFormViewController {
         }
         let row = UIStackView(arrangedSubviews: buttons)
         row.spacing = 8; row.distribution = .fillEqually
+        return row
+    }
+
+    private func layoutCallButtons(_ rows: [UIStackView], in presentation: Presentation) {
+        guard let rowWithMostButtons = rows.max(by: { $0.arrangedSubviews.count < $1.arrangedSubviews.count }) else { return }
+        let buttons = rows.flatMap(\.arrangedSubviews).compactMap { $0 as? UIButton }
         // Each button gets an equal share of the card. Where a title and its icon don't fit side by side, as on most
         // iPhones with three buttons, the icons go above the titles; where even that doesn't fit, and with very large text,
         // the buttons stack. Every card follows the one with the most buttons, so they look alike.
-        let columns = CGFloat(presentation.cards.filter { $0.connected && !$0.removed }.map { $0.dropIns.isEmpty ? 2 : 3 }.max() ?? buttons.count)
-        let share = (presentation.width - 32 - row.spacing * (columns - 1)) / columns
-        let fits = { buttons.allSatisfy { $0.intrinsicContentSize.width <= share } }
-        if !presentation.largeText, !fits() {
-            for button in buttons { button.configuration?.imagePlacement = .top; button.configuration?.imagePadding = 4 }
-            if !fits() { for button in buttons { button.configuration?.imagePlacement = .leading; button.configuration?.imagePadding = 6 } }
+        let columns = CGFloat(rowWithMostButtons.arrangedSubviews.count)
+        let share = (presentation.width - 32 - rowWithMostButtons.spacing * (columns - 1)) / columns
+        let font = callButtonFont
+        func fits(withImageAboveTitle: Bool) -> Bool {
+            // UIKit can report a wrapped button's intrinsic width. Measure the whole title on one line.
+            buttons.allSatisfy { button in
+                guard let config = button.configuration, let title = config.title, let image = config.image else { return false }
+                let symbol = config.preferredSymbolConfigurationForImage.flatMap { image.applyingSymbolConfiguration($0) } ?? image
+                let titleWidth = ceil((title as NSString).size(withAttributes: [.font: font]).width)
+                let imageWidth = ceil(symbol.size.width)
+                let contentWidth = withImageAboveTitle ? max(titleWidth, imageWidth) : titleWidth + imageWidth + config.imagePadding
+                return contentWidth + config.contentInsets.leading + config.contentInsets.trailing <= share
+            }
         }
-        if presentation.largeText || !fits() { row.axis = .vertical }
-        return row
+        if !presentation.textSize.isAccessibilityCategory {
+            if fits(withImageAboveTitle: false) { return }
+            if fits(withImageAboveTitle: true) {
+                for button in buttons { button.configuration?.imagePlacement = .top; button.configuration?.imagePadding = 4 }
+                return
+            }
+        }
+        for row in rows { row.axis = .vertical }
     }
     /// For caregivers while every call drops in: who turned it on, and a Turn off that needs no PIN.
     private func everyCallBanner(_ who: String, credential: FamilyCredential) -> UIView {

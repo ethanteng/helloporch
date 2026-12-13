@@ -338,7 +338,7 @@ final class CaregiverInputTests: XCTestCase {
             XCTAssertTrue(labels(in: banner).compactMap(\.text).contains("Phone not connected"))
             XCTAssertTrue(labels(in: banner).compactMap(\.text).contains { $0.hasPrefix("Since ") })
             XCTAssertNotNil(descendants(home.view).first { $0.accessibilityIdentifier == "family.everyCall" })
-            XCTAssertEqual(home.form.frame.width, 375 - 48, "the banners don't narrow the cards")
+            assertFormFillsSafeArea(home)
             // Two notices read as one group: their text starts at the same place, and they're the same height.
             let everyCall = try XCTUnwrap(descendants(home.view).first { $0.accessibilityIdentifier == "family.everyCall" })
             @MainActor func textStart(_ banner: UIView) throws -> CGFloat {
@@ -399,22 +399,29 @@ final class CaregiverInputTests: XCTestCase {
             for family in [state("reyes", bedside: "Rose", online: true, everyCall: true), state("lee", bedside: "Bella Vista", online: false, everyCall: false)] {
                 coordinator.update(try JSONDecoder().decode(FamilyResponse.self, from: JSONSerialization.data(withJSONObject: ["state": family])))
             }
-            for width in [375.0, 440.0] {
+            let windowLayouts: [(width: CGFloat, leftInset: CGFloat)] = [(375, 0), (440, 0), (375, 44)]
+            for (width, leftInset) in windowLayouts {
                 let home = FamilyHomeViewController()
+                home.additionalSafeAreaInsets.left = leftInset
                 let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 874))
                 window.rootViewController = PorchStyle.navigation(home)
                 window.makeKeyAndVisible()
                 defer { window.isHidden = true }
                 window.layoutIfNeeded()
                 XCTAssertNotNil(descendants(home.view).first { $0.accessibilityIdentifier == "family.everyCall" })
-                XCTAssertEqual(home.form.frame.width, width - 48, "the notice doesn't narrow the cards at \(width) points")
+                assertFormFillsSafeArea(home)
                 let calls = buttons(in: home.view).filter { ["family.call", "family.videoCall", "family.dropIn"].contains($0.accessibilityIdentifier ?? "") }
                 XCTAssertEqual(calls.count, 5, "Rose's Call, Video and Drop in, and Bella Vista's Call and Video")
                 for button in calls {
                     let title = try XCTUnwrap(button.titleLabel)
-                    XCTAssertLessThan(title.frame.height, title.font.lineHeight * 1.5, "\(button.configuration?.title ?? "") fits on one line at \(width) points")
+                    let text = try XCTUnwrap(button.configuration?.title)
+                    let textWidth = (text as NSString).size(withAttributes: [.font: title.font as UIFont]).width
+                    let available = home.view.safeAreaLayoutGuide.layoutFrame.width
+                    XCTAssertLessThan(title.frame.height, title.font.lineHeight * 1.5, "\(text) fits on one line with \(available) safe points")
+                    XCTAssertGreaterThanOrEqual(title.frame.width + 0.5, textWidth, "\(text) isn't truncated with \(available) safe points")
                 }
                 XCTAssertEqual(Set(calls.compactMap { $0.configuration?.imagePlacement.rawValue }).count, 1, "both cards' buttons look alike")
+                XCTAssertEqual(Set(calls.compactMap { ($0.superview as? UIStackView)?.axis }).count, 1, "both cards use the same stack direction")
             }
         }
     }
@@ -1285,7 +1292,7 @@ final class CaregiverInputTests: XCTestCase {
             defer { window.isHidden = true }
             window.layoutIfNeeded()
             XCTAssertEqual(numbers.title, "Phone")
-            XCTAssertEqual(numbers.form.bounds.width, min(760, size.width - 48), "The numbers must not squeeze the form at \(size)")
+            assertFormFillsSafeArea(numbers)
             let controls = all(numbers.form).filter { ($0 as? UIButton)?.accessibilityLabel?.hasPrefix("Remove ") == true || $0.accessibilityIdentifier == "add.addNumber" }
             XCTAssertEqual(controls.count, 3)
             // Converting between views leaves rounding noise; a squeezed control is short by whole points.
@@ -1297,6 +1304,13 @@ final class CaregiverInputTests: XCTestCase {
                 XCTAssertLessThanOrEqual(frame.maxX, numbers.form.bounds.width + tolerance, "\(control.accessibilityLabel ?? "") leaves its card at \(size)")
             }
         }
+    }
+
+    @MainActor private func assertFormFillsSafeArea(_ controller: CaregiverFormViewController, file: StaticString = #filePath, line: UInt = #line) {
+        let safeFrame = controller.view.safeAreaLayoutGuide.layoutFrame
+        let formFrame = controller.form.convert(controller.form.bounds, to: controller.view)
+        XCTAssertEqual(formFrame.width, min(760, safeFrame.width - 48), accuracy: 0.5, file: file, line: line)
+        XCTAssertEqual(formFrame.midX, safeFrame.midX, accuracy: 0.5, file: file, line: line)
     }
 
     @MainActor func testCaregiverModeOnAPhoneOffersOnlyFamilySettings() {
