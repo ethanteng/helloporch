@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
 import SiteNav from "@/components/SiteNav";
 import SiteFooter from "@/components/SiteFooter";
 import StoryVideo from "@/components/StoryVideo";
@@ -15,9 +16,9 @@ import WatchClip from "./WatchClip";
 
 export const metadata: Metadata = pageMetadata({
   path: "/features",
-  title: "See How It Works | HelloPorch",
+  title: "How one-button video calling works for seniors | HelloPorch",
   description:
-    "See how the Porch video calling app works on an iPad or Android tablet: one press starts a call, Porch answers family for them, messages play on their own, and it speaks their language.",
+    "See how HelloPorch helps people with dementia or Parkinson’s video call family with one photo button. Check which tablets and hardware work in the pilot.",
   shareTitle: "Video calls, at the press of a button.",
   image: { url: "/og/features.jpg", alt: "HelloPorch: Video calls, at the press of a button. Beside the Porch prototype, a tablet and a big-button phone." },
 });
@@ -32,15 +33,16 @@ export default function FeaturesPage() {
           <header className={story.hero}>
             <div className={story.heroCopy}>
               <h1 className={story.title}>
-                Video calls, <em>at the press of a button.</em>
+                One-button video calling <em>for seniors.</em>
               </h1>
               <div className={story.lede}>
                 <p>
-                  Porch is a video calling app that runs on your own iPad or Android tablet, paired with a big-button phone.
-                  Each button has a photo of someone they love. <strong>One press starts a video call.</strong>
+                  HelloPorch runs on your compatible iPad or Android tablet, paired with a big-button corded phone.
+                  Your loved one <strong>presses a photo button to start a video call.</strong>
                 </p>
                 <p>
-                  Family and friends use the Porch app on their iPhones or Android phones to call, answer, and send messages.
+                  Family members call from the Porch app on iPhone or Android. With drop-ins enabled, Porch can answer
+                  approved calls automatically while the tablet shows its clock.
                 </p>
               </div>
               <ul className={story.forList} aria-label="Who Porch is for">
@@ -73,6 +75,19 @@ export default function FeaturesPage() {
               <WatchClip clip={clip("first-real-call")} label="Watch Mom’s first real call" />
             </div>
           </header>
+
+          <section className={styles.pilotSetup} aria-labelledby="pilot-setup-title">
+            <h2 id="pilot-setup-title">What you’ll need for the pilot</h2>
+            <p>
+              Use an iPad with USB-C and iPadOS 15 or later. If you use Android, the tablet needs Android 15 or later and
+              must be able to charge while connected to the phone. Check the{" "}
+              <Link href="/pilot/android/tablets">Android tablet compatibility guide</Link> for models and a quick test.
+            </p>
+            <p>
+              You’ll also need a big-button corded phone, a Cell2Jack, a USB-C hub, and a USB-C charger and cables.
+              HelloPorch provides an extra adapter for iPads. See the <Link href="/pilot">full pilot hardware checklist</Link>.
+            </p>
+          </section>
 
           <Story />
 

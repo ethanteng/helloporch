@@ -58,8 +58,8 @@ const CHAPTERS: Chapter[] = [
     body: (
       <>
         <p>
-          When someone you’ve approved calls, Porch announces who’s calling, then answers automatically. They don’t
-          have to find a phone, unlock a screen, or press anything.
+          When someone you’ve approved for drop-ins calls while the tablet shows its clock, Porch announces who’s
+          calling and counts down before connecting. Your loved one can stop the call, or let Porch answer for them.
         </p>
         <p>
           Family can call using the Porch app or from an approved phone number. Everyone else is blocked by

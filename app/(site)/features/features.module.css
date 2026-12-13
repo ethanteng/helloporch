@@ -1,3 +1,27 @@
+.pilotSetup {
+  display: grid;
+  gap: 12px;
+  max-width: 760px;
+  margin: clamp(40px, 6vw, 72px) auto 0;
+  padding: 28px clamp(20px, 4vw, 36px);
+  border-radius: 28px;
+  background: var(--paper);
+  font: 400 17px/1.55 var(--sans);
+  color: var(--muted-2);
+  text-wrap: pretty;
+}
+
+.pilotSetup h2 {
+  font: 400 clamp(28px, 4vw, 36px) / 1.1 var(--serif);
+  color: var(--ink);
+}
+
+@media (max-width: 800px) {
+  .pilotSetup {
+    margin-inline: 16px;
+  }
+}
+
 /* The clips, under the story: a heading, then the tabs. */
 .library {
   padding-top: clamp(72px, 9vw, 120px);
