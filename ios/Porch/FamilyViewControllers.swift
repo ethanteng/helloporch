@@ -114,9 +114,9 @@ final class FamilyHomeViewController: CaregiverFormViewController {
         guard let state = link?.state else { return ("Connecting…", false, false) }
         // Its calls ring a family member, so whether the bedside is open, or anyone is there, doesn't matter meanwhile.
         if let away = state.away { return (AwayText.status(away, me: state.me.id), false, true) }
-        // Answering takes the bedside off ringing, so a call comes before whether it's ready. A call it drops ends once
-        // it stops checking in, and then it isn't ready.
-        if state.busy { return ("On a call", false, false) }
+        // Answering takes the bedside off ringing, so its being on a call comes before whether it's ready. A call it
+        // drops ends once it stops checking in, and then it isn't ready. One it isn't on only keeps Call off.
+        if state.bedsideIsOnCall { return ("On a call", false, false) }
         guard let bedside = state.people.first(where: { $0.role == .bedside }), bedside.online else { return ("Porch isn't ready", false, false) }
         // Without a fresh check-in the last one's time stands still, so an error above shows instead.
         if let attended = BedsideAttendance.text(attendedAt: state.bedsideAttendedAt, now: state.serverTime, device: BedsideAttendance.device(in: state)) {

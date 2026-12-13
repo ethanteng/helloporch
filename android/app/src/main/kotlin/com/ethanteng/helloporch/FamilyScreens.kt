@@ -452,9 +452,9 @@ internal fun familyStatus(link: FamilyLinks.Link?): Pair<String, Boolean> {
     val state = link?.state ?: return "Connecting…" to false
     // Its calls go elsewhere whether or not the bedside is ready, and the household is busy on a call it forwarded.
     state.away?.let { return (if (state.busy) "On a call" else it.status(state.me.id)) to false }
-    // Answering takes the bedside off ringing, so a call comes before whether it's ready. A call it drops ends once it
-    // stops checking in, and then it isn't ready.
-    if (state.busy) return "On a call" to false
+    // Answering takes the bedside off ringing, so its being on a call comes before whether it's ready. A call it drops
+    // ends once it stops checking in, and then it isn't ready. One it isn't on only keeps Call off.
+    if (state.bedsideIsOnCall) return "On a call" to false
     val bedside = state.people.firstOrNull { it.role == PorchExperience.BEDSIDE }
     if (bedside == null || !bedside.online) return "Porch isn't ready" to false
     // Without a fresh check-in the last one's time stands still, so an error above shows instead.

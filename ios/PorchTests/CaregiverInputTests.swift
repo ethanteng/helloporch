@@ -4189,6 +4189,7 @@ extension CaregiverInputTests {
     }
 
     /// The bedside stops being ready to ring once it answers a call, so its card says it's on one, not that it isn't ready.
+    /// Only a call the bedside is on: one it isn't only keeps Call off.
     @MainActor func testCallTabSaysTheBedsideIsOnACall() throws {
         let coordinator = FamilyCoordinator.shared, wasActive = coordinator.isActive
         defer { coordinator.start(); if !wasActive { coordinator.pause() } }
@@ -4203,14 +4204,16 @@ extension CaregiverInputTests {
             try PorchDevice.save(family)
             // Not `start`: it would ask for notification and microphone permission, which stops later tests.
             coordinator.installForTesting([family])
-            @MainActor func show(online: Bool, busy: Bool) throws {
-                let state: [String: Any] = ["householdID": "reyes", "householdName": "Rose", "dropInEnabled": true,
+            /// `bedsideOnCall` nil is an older server, which doesn't say.
+            @MainActor func show(online: Bool, busy: Bool, bedsideOnCall: Bool? = nil) throws {
+                var state: [String: Any] = ["householdID": "reyes", "householdName": "Rose", "dropInEnabled": true,
                     "me": ["id": "tom-device", "name": "Tom Reyes", "role": "family", "permissions": ["audio": true, "video": true], "online": true],
                     "people": [["id": "rose", "name": "Rose", "role": "bedside", "permissions": ["audio": false, "video": false], "online": online]],
                     "busy": busy, "serverTime": 1]
+                if let bedsideOnCall { state["bedsideOnCall"] = bedsideOnCall }
                 coordinator.update(try JSONDecoder().decode(FamilyResponse.self, from: JSONSerialization.data(withJSONObject: ["state": state])))
             }
-            try show(online: false, busy: true)
+            try show(online: false, busy: true, bedsideOnCall: true)
             let home = FamilyHomeViewController(); home.loadViewIfNeeded()
             @MainActor func status() -> UILabel? { descendants(home.view).first { $0.accessibilityIdentifier == "family.status" } as? UILabel }
             @MainActor func call() -> UIButton? { buttons(in: home.view).first { $0.accessibilityIdentifier == "family.call" } }
@@ -4219,7 +4222,19 @@ extension CaregiverInputTests {
             XCTAssertEqual(call()?.isEnabled, false)
 
             // A call ringing it, or one it placed, while it's open.
-            try show(online: true, busy: true)
+            try show(online: true, busy: true, bedsideOnCall: true)
+            XCTAssertEqual(status()?.text, "On a call")
+
+            // A call it isn't on, forwarded while it was away or one it left, keeps Call off but doesn't say it's on one.
+            try show(online: false, busy: true, bedsideOnCall: false)
+            XCTAssertEqual(status()?.text, "Porch isn't ready")
+            XCTAssertEqual(call()?.isEnabled, false)
+            try show(online: true, busy: true, bedsideOnCall: false)
+            XCTAssertEqual(status()?.text, "Porch is open")
+            XCTAssertEqual(call()?.isEnabled, false)
+
+            // An older server only says the household is busy.
+            try show(online: false, busy: true)
             XCTAssertEqual(status()?.text, "On a call")
 
             // Once the call ends, it's open again, or isn't ready if it went away.

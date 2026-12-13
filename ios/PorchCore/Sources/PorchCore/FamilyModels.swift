@@ -353,6 +353,13 @@ public struct FamilySnapshot: Codable, Equatable {
     public let phoneSetup: PorchNumberSetup?
     /// Everyone: while the bedside is away, the family member its calls ring instead. Older servers don't send it.
     public let away: FamilyAway?
+    /// Family devices: set while the bedside itself is on the household's call, ringing or answered. Older servers
+    /// don't send it.
+    public let bedsideOnCall: Bool?
+
+    /// Whether the bedside's card says it's on a call. A call forwarded while it's away, or one it left that goes on,
+    /// keeps the household busy without it. Older servers only say whether the household is busy.
+    public var bedsideIsOnCall: Bool { bedsideOnCall ?? busy }
 
     /// Whether this family member can drop in with `mode`: drop-ins are on, and every call drops in or they're approved.
     /// Never while the bedside is away, whatever the server sent.
