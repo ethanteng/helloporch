@@ -305,15 +305,17 @@ final class FamilyAdminViewController: CaregiverFormViewController {
     /// Shows a page beside this list on a wide iPad, or on its own otherwise.
     func open(_ page: CaregiverPage) {
         let controller = controller(for: page)
-        if let split = splitViewController, !split.isCollapsed {
+        if let split = splitViewController {
             currentPage = page; renderList()
             split.setViewController(PorchStyle.navigation(controller), for: .secondary)
+            if split.isCollapsed { split.show(.secondary) }
         } else { navigationController?.pushViewController(controller, animated: true) }
     }
     /// Opens a screen over the page beside this list, or from this list on a phone.
     func show(_ controller: UIViewController) {
-        if let split = splitViewController, !split.isCollapsed, let detail = split.viewController(for: .secondary) as? UINavigationController ?? split.viewController(for: .secondary)?.navigationController {
+        if let split = splitViewController, let detail = split.viewController(for: .secondary) as? UINavigationController ?? split.viewController(for: .secondary)?.navigationController {
             detail.pushViewController(controller, animated: true)
+            if split.isCollapsed { split.show(.secondary) }
         } else { navigationController?.pushViewController(controller, animated: true) }
     }
     #if DEBUG

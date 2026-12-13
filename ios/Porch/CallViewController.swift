@@ -877,8 +877,7 @@ final class CallViewController: UIViewController {
             self?.slots = updated
             FamilyCoordinator.shared.reportKeypad(updated)
         }
-        // With room, the settings pages show beside their list.
-        present(traitCollection.horizontalSizeClass == .regular ? CaregiverSplitViewController(home: home) : PorchStyle.navigation(home), animated: true)
+        present(CaregiverSplitViewController(home: home), animated: true)
     }
 
     private func showError(_ title: String, message: String) {

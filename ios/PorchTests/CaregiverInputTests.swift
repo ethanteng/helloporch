@@ -1649,6 +1649,48 @@ final class CaregiverInputTests: XCTestCase {
         await withCheckedContinuation { continuation in clock.dismiss(animated: false) { continuation.resume() } }
     }
 
+    @MainActor func testBedsideCaregiverSettingsExpandWithoutReopening() async throws {
+        guard #available(iOS 17.0, *), UIDevice.current.userInterfaceIdiom == .pad else {
+            throw XCTSkip("Requires an iPad with trait overrides")
+        }
+        let original = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow })
+        let window = UIWindow(windowScene: try XCTUnwrap(original.windowScene))
+        let clock = CallViewController()
+        window.traitOverrides.horizontalSizeClass = .compact
+        window.rootViewController = clock
+        window.makeKeyAndVisible()
+        defer { clock.pause(); window.isHidden = true; original.makeKeyAndVisible() }
+
+        try preservingPairings {
+            let profile = FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "test-bedside.test-secret", role: .bedside)
+            try PorchDevice.save(profile)
+            UIView.performWithoutAnimation { clock.showSetup() }
+        }
+        let gate = try XCTUnwrap((clock.presentedViewController as? UINavigationController)?.topViewController as? CaregiverPINViewController)
+        let openSettings = try XCTUnwrap(gate.onUnlock)
+        await withCheckedContinuation { continuation in clock.dismiss(animated: false) { continuation.resume() } }
+        UIView.performWithoutAnimation { openSettings() }
+        let split = try XCTUnwrap(clock.presentedViewController as? CaregiverSplitViewController)
+        let collapsed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in split.viewIfLoaded?.window === window && split.isCollapsed }, object: nil)
+        await fulfillment(of: [collapsed], timeout: 4)
+        let primary = try XCTUnwrap(split.viewController(for: .primary) as? UINavigationController)
+        let home = try XCTUnwrap(primary.viewControllers.first as? FamilyAdminViewController)
+        try XCTUnwrap(rows(in: home.view).first { $0.accessibilityIdentifier == "caregiver.page.calls" }).sendActions(for: .touchUpInside)
+        let secondary = try XCTUnwrap(split.viewController(for: .secondary) as? UINavigationController)
+        let calls = try XCTUnwrap(secondary.topViewController as? CallSettingsViewController)
+        let pageShown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in calls.viewIfLoaded?.window === window }, object: nil)
+        await fulfillment(of: [pageShown], timeout: 4)
+
+        window.traitOverrides.horizontalSizeClass = .regular
+        let expanded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !split.isCollapsed && split.displayMode == .oneBesideSecondary }, object: nil)
+        await fulfillment(of: [expanded], timeout: 4)
+        XCTAssertTrue(clock.presentedViewController === split)
+        XCTAssertTrue((split.viewController(for: .primary) as? UINavigationController)?.topViewController === home)
+        XCTAssertTrue((split.viewController(for: .secondary) as? UINavigationController)?.topViewController === calls)
+
+        await withCheckedContinuation { continuation in clock.dismiss(animated: false) { continuation.resume() } }
+    }
+
     @MainActor func testEveryKeyIsOnTheKeypadGridWithDefaultControlsAndCanBeRemapped() throws {
         let home = FamilyAdminViewController(slots: CallSlots())
         let people = PeopleSettingsViewController(admin: home)
