@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import SiteNav from "@/components/SiteNav";
 import SiteFooter from "@/components/SiteFooter";
 import StoryVideo from "@/components/StoryVideo";
@@ -75,20 +74,6 @@ export default function FeaturesPage() {
               <WatchClip clip={clip("first-real-call")} label="Watch Mom’s first real call" />
             </div>
           </header>
-
-          <section className={styles.pilotSetup} aria-labelledby="pilot-setup-title">
-            <h2 id="pilot-setup-title">What you’ll need for the pilot</h2>
-            <p>
-              Use an iPad with USB-C and iPadOS 15 or later. If you use Android, the tablet needs Android 15 or later and
-              must be able to charge while connected to the phone. Check the{" "}
-              <Link href="/pilot/android/tablets">Android tablet compatibility guide</Link> for models and a quick test.
-            </p>
-            <p>
-              You’ll also need a big-button corded phone, a Cell2Jack, a USB-C hub, and a USB-C charger and cables.
-              HelloPorch provides an extra adapter for iPads. See the <Link href="/pilot">full pilot hardware checklist</Link>.
-            </p>
-            <p><Link href="/video-calling-for-dementia">Compare video calling options for a parent with dementia</Link>.</p>
-          </section>
 
           <Story />
 

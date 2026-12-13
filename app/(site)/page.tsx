@@ -5,7 +5,7 @@ import PorchFace from "@/components/PorchFace";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
 import { WaitlistProvider } from "@/components/Waitlist";
-import { Arrow, JoinSection, PilotButton } from "@/components/PilotJoin";
+import { JoinSection, PilotButton } from "@/components/PilotJoin";
 import { CallLog, Compare, DeviceIllustration, FounderNote, KeysCloseUp, SafetySection } from "./_home/parts";
 import styles from "./_home/home.module.css";
 import { clip } from "./features/clips";
@@ -33,7 +33,7 @@ export default function Home() {
         <header className={styles.splitHero}>
           <div className={styles.splitCopy}>
             <h1 className={`${styles.splitTitle} ${styles.splitTitleLong}`}>
-              One button to <em>video call family.</em>
+              One-button video calling <em>for seniors.</em>
             </h1>
             <div className={styles.ledeGroup}>
               <p className={styles.splitLede}>
@@ -48,7 +48,7 @@ export default function Home() {
             <div className={styles.heroActions}>
               <PilotButton size="lg" />
               <Link href="/features" className={styles.textLink}>
-                See how one-button calling works <Arrow />
+                See how one-button calling works
               </Link>
             </div>
           </div>
@@ -65,45 +65,6 @@ export default function Home() {
             <WatchClip clip={clip("first-real-call")} label="Watch my mom’s first real Porch call" />
           </div>
         </header>
-
-        <section className={styles.devices} aria-labelledby="devices-title">
-          <h2 id="devices-title" className={styles.centerTitle}>
-            What you’ll need <em>for the pilot.</em>
-          </h2>
-          <p className={styles.centerBody}>You can use a compatible tablet your family already owns.</p>
-          <div className={styles.devicesGrid}>
-            <article>
-              <span className={styles.moreIcon}>
-                <TabletIcon />
-              </span>
-              <h3>Your tablet</h3>
-              <p>
-                Use a USB-C iPad with iPadOS 15 or later, or a compatible tablet with Android 15 or later.
-                Check the <Link href="/pilot/android/tablets">Android tablet compatibility guide</Link>.
-              </p>
-            </article>
-            <article>
-              <span className={styles.moreIcon}>
-                <PhoneIcon />
-              </span>
-              <h3>A big-button corded phone</h3>
-              <p>
-                Connect it with a Cell2Jack, a USB-C hub, and a USB-C charger and cables. HelloPorch provides an extra
-                adapter for iPads.
-              </p>
-            </article>
-            <article>
-              <span className={styles.moreIcon}>
-                <SmartphoneIcon />
-              </span>
-              <h3>Family phones</h3>
-              <p>Family and friends use Porch on their iPhones or Android phones.</p>
-            </article>
-          </div>
-          <Link href="/pilot" className={styles.textLink}>
-            See the full pilot hardware checklist <Arrow />
-          </Link>
-        </section>
 
         <section className={styles.needs} aria-labelledby="needs-title">
           <h2 id="needs-title" className={styles.centerTitle}>
@@ -221,7 +182,40 @@ export default function Home() {
             </article>
           </div>
           <Link href="/features" className={styles.textLink}>
-            Watch each one in action <Arrow />
+            Watch each one in action
+          </Link>
+        </section>
+
+        <section className={styles.devices} aria-labelledby="devices-title">
+          <h2 id="devices-title" className={styles.centerTitle}>
+            Your devices. <em>The Porch app.</em>
+          </h2>
+          <p className={styles.centerBody}>No special tablet to buy. Porch works with devices your family provides.</p>
+          <div className={styles.devicesGrid}>
+            <article>
+              <span className={styles.moreIcon}>
+                <TabletIcon />
+              </span>
+              <h3>Your tablet</h3>
+              <p>Install Porch on a compatible iPad or Android tablet.</p>
+            </article>
+            <article>
+              <span className={styles.moreIcon}>
+                <PhoneIcon />
+              </span>
+              <h3>A big-button phone</h3>
+              <p>Connect a familiar corded phone with photos on the buttons.</p>
+            </article>
+            <article>
+              <span className={styles.moreIcon}>
+                <SmartphoneIcon />
+              </span>
+              <h3>Family phones</h3>
+              <p>Family and friends use Porch on their iPhones or Android phones.</p>
+            </article>
+          </div>
+          <Link href="/pilot" className={styles.textLink}>
+            See what you’ll need for the pilot
           </Link>
         </section>
 

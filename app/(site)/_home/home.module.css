@@ -453,7 +453,7 @@
   flex-direction: column;
   align-items: center;
   gap: 24px;
-  padding: clamp(56px, 8vw, 96px) 40px 0;
+  padding: 0 40px 96px;
 }
 
 .devicesGrid {

@@ -8,7 +8,7 @@ import styles from "./PilotJoin.module.css";
 export function PilotButton({ size }: { size?: "lg" }) {
   return (
     <Link href="/pilot" className={size === "lg" ? `${styles.ctaPrimary} ${styles.ctaLg}` : styles.ctaPrimary}>
-      Join the pilot <Arrow />
+      Join the pilot
     </Link>
   );
 }
@@ -27,7 +27,7 @@ export function JoinSection() {
         </p>
         <div className={styles.joinActions}>
           <Link href="/pilot" className={styles.ctaHoney}>
-            Join the pilot <Arrow />
+            Join the pilot
           </Link>
           <span className={styles.joinNote}>Family members use the Porch app on iPhone or Android.</span>
         </div>
@@ -49,13 +49,5 @@ export function JoinSection() {
         <JoinWaitlist />
       </div>
     </section>
-  );
-}
-
-export function Arrow() {
-  return (
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none">
-      <path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Arrow, PilotButton } from "@/components/PilotJoin";
+import { PilotButton } from "@/components/PilotJoin";
 import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
 import StoryVideo from "@/components/StoryVideo";
@@ -76,7 +76,7 @@ export default function CaregiverComparisonPage() {
               If a real button is easier than a touchscreen, HelloPorch lets them press a photo to call you. If
               family usually starts the call, a frame like ViewClix can answer automatically.
             </p>
-            <a className={styles.actionLink} href="#compare">Compare five options <Arrow /></a>
+            <a className={styles.actionLink} href="#compare">Compare five options</a>
           </div>
           <figure className={styles.demo}>
             <StoryVideo

@@ -75,7 +75,7 @@ export default function PricingPage() {
             <div className={styles.faqIntro}>
               <h2 id="faq-title">About the <em>subscription.</em></h2>
               <p>To see the equipment you’ll need, read the pilot page.</p>
-              <Link href="/pilot">See what you’ll need <Arrow /></Link>
+              <Link href="/pilot">See what you’ll need</Link>
             </div>
             <div className={styles.questions}>
               {questions.map(({ question, answer }) => (
@@ -93,8 +93,4 @@ export default function PricingPage() {
       </div>
     </WaitlistProvider>
   );
-}
-
-function Arrow() {
-  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
