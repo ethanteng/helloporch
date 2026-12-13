@@ -43,7 +43,7 @@ export default function PricingPlans() {
               <button type="button" onClick={() => setTablets((count) => count + 1)} aria-label="Add one tablet">+</button>
             </div>
             <p className={styles.bundleNote}>Each additional tablet for a loved one is {annual ? "$330/year" : "$30/month"}.<br />All tablets share one bill and include the same features.</p>
-            <a className={styles.button} href="/pilot">Join the pilot <Arrow /></a>
+            <a className={styles.button} href="/pilot">Join the pilot</a>
             <p className={styles.noPayment}>No payment today</p>
           </div>
           <div className={styles.featureBlock}>
@@ -56,8 +56,4 @@ export default function PricingPlans() {
       <p className={styles.belowPlans}>Use your own iPad or Android tablet and home Wi-Fi. Hardware isn’t included.</p>
     </>
   );
-}
-
-function Arrow() {
-  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
