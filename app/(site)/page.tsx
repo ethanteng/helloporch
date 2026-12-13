@@ -32,7 +32,7 @@ export default function Home() {
 
         <header className={styles.splitHero}>
           <div className={styles.splitCopy}>
-            <h1 className={`${styles.splitTitle} ${styles.splitTitleLong}`}>
+            <h1 className={styles.splitTitle}>
               One-button video calling <em>for seniors.</em>
             </h1>
             <div className={styles.ledeGroup}>
