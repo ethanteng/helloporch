@@ -338,7 +338,7 @@ final class CaregiverInputTests: XCTestCase {
             XCTAssertTrue(labels(in: banner).compactMap(\.text).contains("Phone not connected"))
             XCTAssertTrue(labels(in: banner).compactMap(\.text).contains { $0.hasPrefix("Since ") })
             XCTAssertNotNil(descendants(home.view).first { $0.accessibilityIdentifier == "family.everyCall" })
-            XCTAssertEqual(home.form.frame.width, 375 - 48, "the banners don't narrow the cards")
+            assertFormFillsSafeArea(home)
             // Two notices read as one group: their text starts at the same place, and they're the same height.
             let everyCall = try XCTUnwrap(descendants(home.view).first { $0.accessibilityIdentifier == "family.everyCall" })
             @MainActor func textStart(_ banner: UIView) throws -> CGFloat {
@@ -399,22 +399,29 @@ final class CaregiverInputTests: XCTestCase {
             for family in [state("reyes", bedside: "Rose", online: true, everyCall: true), state("lee", bedside: "Bella Vista", online: false, everyCall: false)] {
                 coordinator.update(try JSONDecoder().decode(FamilyResponse.self, from: JSONSerialization.data(withJSONObject: ["state": family])))
             }
-            for width in [375.0, 440.0] {
+            let windowLayouts: [(width: CGFloat, leftInset: CGFloat)] = [(375, 0), (440, 0), (375, 44)]
+            for (width, leftInset) in windowLayouts {
                 let home = FamilyHomeViewController()
+                home.additionalSafeAreaInsets.left = leftInset
                 let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 874))
                 window.rootViewController = PorchStyle.navigation(home)
                 window.makeKeyAndVisible()
                 defer { window.isHidden = true }
                 window.layoutIfNeeded()
                 XCTAssertNotNil(descendants(home.view).first { $0.accessibilityIdentifier == "family.everyCall" })
-                XCTAssertEqual(home.form.frame.width, width - 48, "the notice doesn't narrow the cards at \(width) points")
+                assertFormFillsSafeArea(home)
                 let calls = buttons(in: home.view).filter { ["family.call", "family.videoCall", "family.dropIn"].contains($0.accessibilityIdentifier ?? "") }
                 XCTAssertEqual(calls.count, 5, "Rose's Call, Video and Drop in, and Bella Vista's Call and Video")
                 for button in calls {
                     let title = try XCTUnwrap(button.titleLabel)
-                    XCTAssertLessThan(title.frame.height, title.font.lineHeight * 1.5, "\(button.configuration?.title ?? "") fits on one line at \(width) points")
+                    let text = try XCTUnwrap(button.configuration?.title)
+                    let textWidth = (text as NSString).size(withAttributes: [.font: title.font as UIFont]).width
+                    let available = home.view.safeAreaLayoutGuide.layoutFrame.width
+                    XCTAssertLessThan(title.frame.height, title.font.lineHeight * 1.5, "\(text) fits on one line with \(available) safe points")
+                    XCTAssertGreaterThanOrEqual(title.frame.width + 0.5, textWidth, "\(text) isn't truncated with \(available) safe points")
                 }
                 XCTAssertEqual(Set(calls.compactMap { $0.configuration?.imagePlacement.rawValue }).count, 1, "both cards' buttons look alike")
+                XCTAssertEqual(Set(calls.compactMap { ($0.superview as? UIStackView)?.axis }).count, 1, "both cards use the same stack direction")
             }
         }
     }
@@ -1285,7 +1292,7 @@ final class CaregiverInputTests: XCTestCase {
             defer { window.isHidden = true }
             window.layoutIfNeeded()
             XCTAssertEqual(numbers.title, "Phone")
-            XCTAssertEqual(numbers.form.bounds.width, min(760, size.width - 48), "The numbers must not squeeze the form at \(size)")
+            assertFormFillsSafeArea(numbers)
             let controls = all(numbers.form).filter { ($0 as? UIButton)?.accessibilityLabel?.hasPrefix("Remove ") == true || $0.accessibilityIdentifier == "add.addNumber" }
             XCTAssertEqual(controls.count, 3)
             // Converting between views leaves rounding noise; a squeezed control is short by whole points.
@@ -1297,6 +1304,13 @@ final class CaregiverInputTests: XCTestCase {
                 XCTAssertLessThanOrEqual(frame.maxX, numbers.form.bounds.width + tolerance, "\(control.accessibilityLabel ?? "") leaves its card at \(size)")
             }
         }
+    }
+
+    @MainActor private func assertFormFillsSafeArea(_ controller: CaregiverFormViewController, file: StaticString = #filePath, line: UInt = #line) {
+        let safeFrame = controller.view.safeAreaLayoutGuide.layoutFrame
+        let formFrame = controller.form.convert(controller.form.bounds, to: controller.view)
+        XCTAssertEqual(formFrame.width, min(760, safeFrame.width - 48), accuracy: 0.5, file: file, line: line)
+        XCTAssertEqual(formFrame.midX, safeFrame.midX, accuracy: 0.5, file: file, line: line)
     }
 
     @MainActor func testCaregiverModeOnAPhoneOffersOnlyFamilySettings() {
@@ -1646,6 +1660,48 @@ final class CaregiverInputTests: XCTestCase {
         gear.sendActions(for: .touchUpInside)
         // This iPad isn't set up, so the button starts setup rather than asking for a PIN.
         XCTAssertTrue((clock.presentedViewController as? UINavigationController)?.topViewController is BedsideSetupStep)
+        await withCheckedContinuation { continuation in clock.dismiss(animated: false) { continuation.resume() } }
+    }
+
+    @MainActor func testBedsideCaregiverSettingsExpandWithoutReopening() async throws {
+        guard #available(iOS 17.0, *), UIDevice.current.userInterfaceIdiom == .pad else {
+            throw XCTSkip("Requires an iPad with trait overrides")
+        }
+        let original = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow })
+        let window = UIWindow(windowScene: try XCTUnwrap(original.windowScene))
+        let clock = CallViewController()
+        window.traitOverrides.horizontalSizeClass = .compact
+        window.rootViewController = clock
+        window.makeKeyAndVisible()
+        defer { clock.pause(); window.isHidden = true; original.makeKeyAndVisible() }
+
+        try preservingPairings {
+            let profile = FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "test-bedside.test-secret", role: .bedside)
+            try PorchDevice.save(profile)
+            UIView.performWithoutAnimation { clock.showSetup() }
+        }
+        let gate = try XCTUnwrap((clock.presentedViewController as? UINavigationController)?.topViewController as? CaregiverPINViewController)
+        let openSettings = try XCTUnwrap(gate.onUnlock)
+        await withCheckedContinuation { continuation in clock.dismiss(animated: false) { continuation.resume() } }
+        UIView.performWithoutAnimation { openSettings() }
+        let split = try XCTUnwrap(clock.presentedViewController as? CaregiverSplitViewController)
+        let collapsed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in split.viewIfLoaded?.window === window && split.isCollapsed }, object: nil)
+        await fulfillment(of: [collapsed], timeout: 4)
+        let primary = try XCTUnwrap(split.viewController(for: .primary) as? UINavigationController)
+        let home = try XCTUnwrap(primary.viewControllers.first as? FamilyAdminViewController)
+        try XCTUnwrap(rows(in: home.view).first { $0.accessibilityIdentifier == "caregiver.page.calls" }).sendActions(for: .touchUpInside)
+        let secondary = try XCTUnwrap(split.viewController(for: .secondary) as? UINavigationController)
+        let calls = try XCTUnwrap(secondary.topViewController as? CallSettingsViewController)
+        let pageShown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in calls.viewIfLoaded?.window === window }, object: nil)
+        await fulfillment(of: [pageShown], timeout: 4)
+
+        window.traitOverrides.horizontalSizeClass = .regular
+        let expanded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !split.isCollapsed && split.displayMode == .oneBesideSecondary }, object: nil)
+        await fulfillment(of: [expanded], timeout: 4)
+        XCTAssertTrue(clock.presentedViewController === split)
+        XCTAssertTrue((split.viewController(for: .primary) as? UINavigationController)?.topViewController === home)
+        XCTAssertTrue((split.viewController(for: .secondary) as? UINavigationController)?.topViewController === calls)
+
         await withCheckedContinuation { continuation in clock.dismiss(animated: false) { continuation.resume() } }
     }
 

@@ -167,14 +167,16 @@ final class CallViewController: UIViewController {
         clock.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(clock)
 
+        // viewDidLayoutSubviews sizes the button again for the space the clock has, and on every change of it.
+        let regularWidth = traitCollection.horizontalSizeClass == .regular
         var callConfig = callButton.configuration!
         callConfig.baseBackgroundColor = PorchStyle.nightSurface
         callConfig.baseForegroundColor = PorchStyle.nightText
         callConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = PorchStyle.centeredTextAttributes(attributes); attributes.font = PorchStyle.systemFont(UIDevice.current.userInterfaceIdiom == .pad ? 48 : 32, weight: .semibold); return attributes
+            var attributes = PorchStyle.centeredTextAttributes(attributes); attributes.font = PorchStyle.systemFont(regularWidth ? 48 : 32, weight: .semibold); return attributes
         }
         callConfig.contentInsets = .init(top: 24, leading: 24, bottom: 24, trailing: 24)
-        callConfig.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: UIDevice.current.userInterfaceIdiom == .pad ? 40 : 28, weight: .semibold)
+        callConfig.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: regularWidth ? 40 : 28, weight: .semibold)
         callConfig.imagePadding = 20
         callConfig.titleAlignment = .center
         callConfig.titleLineBreakMode = .byWordWrapping
@@ -875,8 +877,7 @@ final class CallViewController: UIViewController {
             self?.slots = updated
             FamilyCoordinator.shared.reportKeypad(updated)
         }
-        // An iPad shows the settings pages beside their list.
-        present(UIDevice.current.userInterfaceIdiom == .pad ? CaregiverSplitViewController(home: home) : PorchStyle.navigation(home), animated: true)
+        present(CaregiverSplitViewController(home: home), animated: true)
     }
 
     private func showError(_ title: String, message: String) {
@@ -890,6 +891,8 @@ final class PeoplePickerViewController: UIViewController {
     var onCall: ((Int) -> Void)?
     private let slots: CallSlots
     private let grid = UIStackView()
+    private let heading = PorchStyle.systemLabel(BedsideText.string("Who would you like to call?"), size: 40, color: PorchStyle.nightText, weight: .semibold)
+    private let back = PorchStyle.systemButton(BedsideText.string("Back to clock"), symbol: "clock", filled: false)
     private var trigger = CallTrigger()
     private var columns = 0
     private var gridWidth: CGFloat = 0
@@ -906,13 +909,9 @@ final class PeoplePickerViewController: UIViewController {
         super.viewDidLoad()
         overrideUserInterfaceStyle = .dark
         view.backgroundColor = PorchStyle.night
-        let heading = PorchStyle.systemLabel(BedsideText.string("Who would you like to call?"), size: UIDevice.current.userInterfaceIdiom == .pad ? 60 : 40, color: PorchStyle.nightText, weight: .semibold)
         heading.textAlignment = .center
-        let back = PorchStyle.systemButton(BedsideText.string("Back to clock"), symbol: "clock", filled: false)
         back.configuration?.baseForegroundColor = PorchStyle.nightText
-        back.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = PorchStyle.centeredTextAttributes(attributes); attributes.font = PorchStyle.systemFont(UIDevice.current.userInterfaceIdiom == .pad ? 40 : 30, weight: .semibold); return attributes
-        }
+        applyTextSizes()
         back.configuration?.baseBackgroundColor = PorchStyle.nightSurface
         back.configuration?.background.backgroundColor = PorchStyle.nightSurface
         back.configuration?.contentInsets = .init(top: 20, leading: 24, bottom: 20, trailing: 24)
@@ -943,12 +942,26 @@ final class PeoplePickerViewController: UIViewController {
         BedsideText.applyAccessibilityLanguage(to: view)
     }
     override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); becomeFirstResponder() }
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.horizontalSizeClass != traitCollection.horizontalSizeClass { applyTextSizes() }
+    }
+    /// Larger words when the window is wide, as on a full-screen iPad.
+    private func applyTextSizes() {
+        let regularWidth = traitCollection.horizontalSizeClass == .regular
+        heading.font = PorchStyle.systemFont(regularWidth ? 60 : 40, weight: .semibold)
+        back.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = PorchStyle.centeredTextAttributes(attributes); attributes.font = PorchStyle.systemFont(regularWidth ? 40 : 30, weight: .semibold); return attributes
+        }
+    }
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let count = traitCollection.preferredContentSizeCategory.isAccessibilityCategory || view.bounds.width < 600 ? 1 : 2
-        guard columns != count || abs(gridWidth - view.bounds.width) > 1 else { return }
-        columns = count; gridWidth = view.bounds.width
-        let cardWidth = (view.bounds.width - 64 - CGFloat(count - 1) * 16) / CGFloat(count)
+        // The grid fills the safe area, which a side bar can narrow without changing the view's size.
+        let width = view.safeAreaLayoutGuide.layoutFrame.width
+        let count = traitCollection.preferredContentSizeCategory.isAccessibilityCategory || width < 600 ? 1 : 2
+        guard columns != count || abs(gridWidth - width) > 1 else { return }
+        columns = count; gridWidth = width
+        let cardWidth = (width - 64 - CGFloat(count - 1) * 16) / CGFloat(count)
         let nameSize = max(54, min(88, cardWidth * 0.18))
         let numberSize = max(36, min(48, cardWidth * 0.10))
         grid.arrangedSubviews.forEach { grid.removeArrangedSubview($0); $0.removeFromSuperview() }
