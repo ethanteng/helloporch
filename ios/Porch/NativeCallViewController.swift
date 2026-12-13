@@ -955,15 +955,15 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
     /// The end button once a failure keeps the screen up to explain it.
     var closeTitle: String { BedsideText.string(onBedside ? "Back to clock" : "Close") }
     /// The bedside's keys for this call. Nil on a family phone.
-    var keypadHintText: String? {
+    func keypadHintText(loadSlots: () -> CallSlots) -> String? {
         guard onBedside else { return nil }
-        let slots = (try? CallSlots.load()) ?? CallSlots()
+        let slots = loadSlots()
         let text = [slots.digit(for: .callControl).map { BedsideText.string("Key %@: hang up", CallSlots.symbol(for: $0)) }, call.mode == .video && !isPhoneCall && !beginWithPhoneFallback ? slots.digit(for: .toggleVideo).map { BedsideText.string("Key %@: video off / on", CallSlots.symbol(for: $0)) } : nil].compactMap { $0 }.joined(separator: " · ")
         return text.isEmpty ? nil : text
     }
 
     private func updateKeypadHint() {
-        keypadHint.text = keypadHintText
+        keypadHint.text = keypadHintText { (try? CallSlots.load()) ?? CallSlots() }
         keypadHint.isHidden = keypadHint.text == nil
     }
     private func refresh(source: Room? = nil) {

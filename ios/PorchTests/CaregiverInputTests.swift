@@ -2399,21 +2399,19 @@ final class CallScreenWordingTests: XCTestCase {
     }
 
     @MainActor func testAFamilyPhoneSaysCloseAndReturningToPorchWithNoKeys() throws {
-        let defaults = UserDefaults.standard, keys = ["porch.slots.v2", "porch.slots.v2.symbols", "porch.slots.v1", "porch.contact.v1"]
-        let saved = keys.map { defaults.object(forKey: $0) }
-        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
-        try CallSlots().save()
-
         let phone = try screen(on: .family)
         XCTAssertEqual(phone.closeTitle, "Close")
         XCTAssertEqual(phone.returning("No one joined."), "No one joined. Returning to Porch…")
         XCTAssertEqual(phone.returning("Call ended."), "Call ended. Returning to Porch…")
-        XCTAssertNil(phone.keypadHintText)
+        XCTAssertNil(phone.keypadHintText {
+            XCTFail("A family phone should not load bedside keypad slots")
+            return CallSlots()
+        })
 
         let bedside = try screen(on: .bedside)
         XCTAssertEqual(bedside.closeTitle, BedsideText.string("Back to clock"))
         XCTAssertEqual(bedside.returning("The call disconnected."), "The call disconnected. Returning to the clock…")
-        XCTAssertEqual(bedside.keypadHintText, [BedsideText.string("Key %@: hang up", "0"), BedsideText.string("Key %@: video off / on", "9")].joined(separator: " · "))
+        XCTAssertEqual(bedside.keypadHintText { CallSlots() }, [BedsideText.string("Key %@: hang up", "0"), BedsideText.string("Key %@: video off / on", "9")].joined(separator: " · "))
     }
 }
 
