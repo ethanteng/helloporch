@@ -15,9 +15,9 @@ import { pageMetadata } from "@/lib/site-metadata";
 
 export const metadata: Metadata = pageMetadata({
   path: "/",
-  title: "HelloPorch | A video calling app for people with dementia, Parkinson’s or shaky hands",
+  title: "One-button video calling for dementia and Parkinson’s | HelloPorch",
   description:
-    "Turn your own iPad or Android tablet into a simple video phone for loved ones with Parkinson’s, dementia, or limited dexterity. One button starts a call.",
+    "Use a compatible iPad or Android tablet and a big-button corded phone for one-button video calls and optional auto-answer for approved family calls.",
   shareTitle: "Video calling for people who struggle with phones",
   image: { url: "/og/home.jpg", alt: "HelloPorch: video calling for people who struggle with phones, beside Ethan’s mom on her first Porch call." },
 });
@@ -33,20 +33,23 @@ export default function Home() {
         <header className={styles.splitHero}>
           <div className={styles.splitCopy}>
             <h1 className={`${styles.splitTitle} ${styles.splitTitleLong}`}>
-              Video calling for people who <em>struggle with phones.</em>
+              One button to <em>video call family.</em>
             </h1>
             <div className={styles.ledeGroup}>
               <p className={styles.splitLede}>
-                Porch is an app that turns your own iPad or Android tablet into a simple video phone. Connect a big-button
-                phone with photos of loved ones on the buttons, and <strong>one press starts a video call.</strong>
+                The HelloPorch app pairs a compatible iPad or Android tablet with a big-button corded phone.
+                Your loved one <strong>presses a photo button to start a video call.</strong>
               </p>
               <p className={styles.splitLede}>
-                It’s made for people with Parkinson’s, dementia, unsteady hands, or anyone who finds today’s phones difficult
-                to use.
+                It’s made for people with dementia, Parkinson’s, or shaky hands. Porch can also answer calls from approved
+                family members automatically while the tablet shows its clock.
               </p>
             </div>
             <div className={styles.heroActions}>
               <PilotButton size="lg" />
+              <Link href="/features" className={styles.textLink}>
+                See how one-button calling works <Arrow />
+              </Link>
             </div>
           </div>
           <div className={styles.heroMedia}>
@@ -62,6 +65,45 @@ export default function Home() {
             <WatchClip clip={clip("first-real-call")} label="Watch my mom’s first real Porch call" />
           </div>
         </header>
+
+        <section className={styles.devices} aria-labelledby="devices-title">
+          <h2 id="devices-title" className={styles.centerTitle}>
+            What you’ll need <em>for the pilot.</em>
+          </h2>
+          <p className={styles.centerBody}>You can use a compatible tablet your family already owns.</p>
+          <div className={styles.devicesGrid}>
+            <article>
+              <span className={styles.moreIcon}>
+                <TabletIcon />
+              </span>
+              <h3>Your tablet</h3>
+              <p>
+                Use a USB-C iPad with iPadOS 15 or later, or a compatible tablet with Android 15 or later.
+                Check the <Link href="/pilot/android/tablets">Android tablet compatibility guide</Link>.
+              </p>
+            </article>
+            <article>
+              <span className={styles.moreIcon}>
+                <PhoneIcon />
+              </span>
+              <h3>A big-button corded phone</h3>
+              <p>
+                Connect it with a Cell2Jack, a USB-C hub, and a USB-C charger and cables. HelloPorch provides an extra
+                adapter for iPads.
+              </p>
+            </article>
+            <article>
+              <span className={styles.moreIcon}>
+                <SmartphoneIcon />
+              </span>
+              <h3>Family phones</h3>
+              <p>Family and friends use Porch on their iPhones or Android phones.</p>
+            </article>
+          </div>
+          <Link href="/pilot" className={styles.textLink}>
+            See the full pilot hardware checklist <Arrow />
+          </Link>
+        </section>
 
         <section className={styles.needs} aria-labelledby="needs-title">
           <h2 id="needs-title" className={styles.centerTitle}>
@@ -127,7 +169,7 @@ export default function Home() {
               </div>
               <p className={styles.needIf}>If you worry about scams</p>
               <h3>Only people you trust.</h3>
-              <p>You decide who can reach your loved one. Unknown callers are blocked automatically.</p>
+              <p>You decide who can reach your loved one. Unknown callers are blocked by default.</p>
             </article>
           </div>
         </section>
@@ -137,13 +179,12 @@ export default function Home() {
         <SafetySection
           title={
             <>
-              Only the people you choose <em>get through.</em>
+              You choose <em>who gets through.</em>
             </>
           }
         >
-          Call any time and Porch picks up for them, but only for family you’ve approved. It says who’s calling out loud,
-          and counts down before answering. Numbers you haven’t approved are blocked by default so scam calls never reach
-          them.
+          When the tablet shows its clock, Porch can answer calls automatically from people you’ve approved for drop-ins.
+          It says who’s calling and counts down, giving your loved one time to stop the call before it connects.
         </SafetySection>
 
         <section className={styles.more} aria-labelledby="more-title">
@@ -181,39 +222,6 @@ export default function Home() {
           </div>
           <Link href="/features" className={styles.textLink}>
             Watch each one in action <Arrow />
-          </Link>
-        </section>
-
-        <section className={styles.devices} aria-labelledby="devices-title">
-          <h2 id="devices-title" className={styles.centerTitle}>
-            Your devices. <em>The Porch app.</em>
-          </h2>
-          <p className={styles.centerBody}>No special tablet to buy. Porch works with devices your family provides.</p>
-          <div className={styles.devicesGrid}>
-            <article>
-              <span className={styles.moreIcon}>
-                <TabletIcon />
-              </span>
-              <h3>Your tablet</h3>
-              <p>Install Porch on a compatible iPad or Android tablet.</p>
-            </article>
-            <article>
-              <span className={styles.moreIcon}>
-                <PhoneIcon />
-              </span>
-              <h3>A big-button phone</h3>
-              <p>Connect a familiar corded phone with photos on the buttons.</p>
-            </article>
-            <article>
-              <span className={styles.moreIcon}>
-                <SmartphoneIcon />
-              </span>
-              <h3>Family phones</h3>
-              <p>Family and friends use Porch on their iPhones or Android phones.</p>
-            </article>
-          </div>
-          <Link href="/pilot" className={styles.textLink}>
-            See what you’ll need for the pilot <Arrow />
           </Link>
         </section>
 
