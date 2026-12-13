@@ -45,9 +45,9 @@ TestFlight upload.
 Uploading does not itself invite testers or publish to the App Store. Keep existing
 internal/external TestFlight groups and beta review requirements.
 
-The upload runs on GitHub's `xcode-27` runner with Xcode 27.2, and the script
-refuses an iOS SDK older than 27. iPhone Duo shows an app built with an older SDK
-letterboxed on the inner screen and narrowed on the outer one.
+The upload runs on GitHub's `xcode-27` runner with Xcode 27.2. The script
+requires iOS SDK 27.1 or later for [edge-to-edge layouts and vertical bars on
+iPhone Duo](https://developer.apple.com/iphone-duo/prepare/).
 
 Bedside iPads now run TestFlight builds, and two things follow from that:
 

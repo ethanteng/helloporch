@@ -25,10 +25,12 @@ for name in "${required[@]}"; do
   fi
 done
 
-# An app built with an SDK older than iOS 27 is letterboxed on iPhone Duo.
+# iPhone Duo requires the iOS 27.1 SDK for edge-to-edge layouts and vertical bars.
 sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
-if (( ${sdk_version%%.*} < 27 )); then
-  echo "Archiving with the iOS $sdk_version SDK. Build with Xcode 27 or later, or iPhone Duo shows Porch letterboxed." >&2
+if [[ ! "$sdk_version" =~ ^([0-9]+)\.([0-9]+)(\.[0-9]+)?$ ]] ||
+   (( 10#${BASH_REMATCH[1]} < 27 ||
+      (10#${BASH_REMATCH[1]} == 27 && 10#${BASH_REMATCH[2]} < 1) )); then
+  echo "TestFlight requires iOS SDK 27.1 or later for full iPhone Duo layouts (detected ${sdk_version:-no version})." >&2
   exit 1
 fi
 
