@@ -25,6 +25,13 @@ for name in "${required[@]}"; do
   fi
 done
 
+# An app built with an SDK older than iOS 27 is letterboxed on iPhone Duo.
+sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
+if (( ${sdk_version%%.*} < 27 )); then
+  echo "Archiving with the iOS $sdk_version SDK. Build with Xcode 27 or later, or iPhone Duo shows Porch letterboxed." >&2
+  exit 1
+fi
+
 signing_dir="$RUNNER_TEMP/porch-signing"
 keychain_path="$RUNNER_TEMP/porch-signing.keychain-db"
 mkdir -p "$signing_dir" "$HOME/.appstoreconnect/private_keys"

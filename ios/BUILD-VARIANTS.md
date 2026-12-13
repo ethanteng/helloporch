@@ -45,6 +45,10 @@ TestFlight upload.
 Uploading does not itself invite testers or publish to the App Store. Keep existing
 internal/external TestFlight groups and beta review requirements.
 
+The upload runs on GitHub's `xcode-27` runner with Xcode 27.2, and the script
+refuses an iOS SDK older than 27. iPhone Duo shows an app built with an older SDK
+letterboxed on the inner screen and narrowed on the outer one.
+
 Bedside iPads now run TestFlight builds, and two things follow from that:
 
 - TestFlight builds expire after 90 days. Upload a newer build before then, or
