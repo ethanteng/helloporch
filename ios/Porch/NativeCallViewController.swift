@@ -429,8 +429,8 @@ private final class CallOverlays: UIScrollView {
             NSLayoutConstraint.activate([
                 video.leadingAnchor.constraint(equalTo: tile.leadingAnchor), video.trailingAnchor.constraint(equalTo: tile.trailingAnchor),
                 video.topAnchor.constraint(equalTo: tile.topAnchor), video.bottomAnchor.constraint(equalTo: tile.bottomAnchor),
-                standIn.centerXAnchor.constraint(equalTo: tile.centerXAnchor), standIn.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
-                standIn.widthAnchor.constraint(lessThanOrEqualTo: tile.widthAnchor, constant: -24),
+                standIn.centerXAnchor.constraint(equalTo: tile.safeAreaLayoutGuide.centerXAnchor), standIn.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
+                standIn.widthAnchor.constraint(lessThanOrEqualTo: tile.safeAreaLayoutGuide.widthAnchor, constant: -24),
             ])
             tiles.addArrangedSubview(tile)
         }

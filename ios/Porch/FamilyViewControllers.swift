@@ -516,8 +516,8 @@ final class FamilyHomeViewController: CaregiverFormViewController {
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: toast.leadingAnchor, constant: 20), label.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -20),
             label.topAnchor.constraint(equalTo: toast.topAnchor, constant: 12), label.bottomAnchor.constraint(equalTo: toast.bottomAnchor, constant: -12),
-            toast.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            toast.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 16),
+            toast.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            toast.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             toast.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
         ])
         UIAccessibility.post(notification: .announcement, argument: text)

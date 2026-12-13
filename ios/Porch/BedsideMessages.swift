@@ -970,6 +970,8 @@ final class BedsideVoicemailViewController: UIViewController {
     private let controls = UIStackView()
     private lazy var centered = panel.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor, constant: -60)
     private lazy var atTop = panel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 24)
+    private lazy var identityWidth = identity.widthAnchor.constraint(equalToConstant: 160)
+    private lazy var sendHeight = sendButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 80)
 
     override var canBecomeFirstResponder: Bool { true }
     override var prefersStatusBarHidden: Bool { true }
@@ -990,32 +992,25 @@ final class BedsideVoicemailViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         overrideUserInterfaceStyle = .dark; view.backgroundColor = PorchStyle.night
-        let large = UIDevice.current.userInterfaceIdiom == .pad
         previewView.layer.addSublayer(recorder.previewLayer)
         previewView.isHidden = true; previewView.translatesAutoresizingMaskIntoConstraints = false
         previewView.accessibilityLabel = BedsideText.string("Your camera preview")
         view.addSubview(previewView)
         titleLabel.text = BedsideText.string("Leave a message for %@", contact.name)
-        titleLabel.font = PorchStyle.systemFont(large ? 60 : 36, weight: .semibold)
         statusLabel.text = "\(reasonText)\n\(BedsideText.string("Speak after the beep."))"
-        statusLabel.font = PorchStyle.systemFont(large ? 38 : 26)
-        timerLabel.font = .monospacedDigitSystemFont(ofSize: large ? 64 : 44, weight: .semibold)
-        hintLabel.font = PorchStyle.systemFont(large ? 32 : 22)
         for label in [titleLabel, statusLabel, timerLabel, hintLabel] {
             label.textColor = label === hintLabel ? PorchStyle.nightSecondary : PorchStyle.nightText
             label.textAlignment = .center; label.numberOfLines = 0; label.adjustsFontForContentSizeCategory = true
         }
         statusLabel.accessibilityTraits.insert(.updatesFrequently)
         recordingDot.tintColor = .systemRed
-        recordingDot.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: large ? 48 : 32)
         timerRow.spacing = 12; timerRow.alignment = .center
         timerRow.isHidden = true
         if RecipientAppearance.photo(contact.photoData) != nil {
             identity.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([identity.widthAnchor.constraint(equalToConstant: large ? 240 : 160), identity.heightAnchor.constraint(equalTo: identity.widthAnchor)])
+            NSLayoutConstraint.activate([identityWidth, identity.heightAnchor.constraint(equalTo: identity.widthAnchor)])
         } else {
             identity.tintColor = PorchStyle.nightText
-            identity.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: large ? 120 : 80)
             identity.contentMode = .scaleAspectFit
         }
         panel.axis = .vertical; panel.spacing = 16; panel.alignment = .center
@@ -1027,8 +1022,8 @@ final class BedsideVoicemailViewController: UIViewController {
         panel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(panel)
 
-        configure(sendButton, title: "Send message", symbol: "paperplane.fill", color: UIColor(red: 0.18, green: 0.5, blue: 0.34, alpha: 1), size: large ? 40 : 28)
-        configure(cancelButton, title: "Don't send", symbol: "xmark", color: PorchStyle.nightSurface, size: large ? 40 : 28)
+        configure(sendButton, title: "Send message", symbol: "paperplane.fill", color: UIColor(red: 0.18, green: 0.5, blue: 0.34, alpha: 1))
+        configure(cancelButton, title: "Don't send", symbol: "xmark", color: PorchStyle.nightSurface)
         sendButton.accessibilityIdentifier = "voicemail.send"; cancelButton.accessibilityIdentifier = "voicemail.cancel"
         sendButton.isEnabled = false
         sendButton.addAction(UIAction { [weak self] _ in self?.finish(send: true) }, for: .touchUpInside)
@@ -1057,9 +1052,10 @@ final class BedsideVoicemailViewController: UIViewController {
             controls.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
             controls.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
             controls.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -32),
-            sendButton.heightAnchor.constraint(greaterThanOrEqualToConstant: large ? 112 : 80),
+            sendHeight,
         ])
         centered.priority = .defaultHigh; centered.isActive = true
+        applySizes()
         BedsideText.applyAccessibilityLanguage(to: view)
         #if DEBUG
         if staticPreview {
@@ -1090,20 +1086,43 @@ final class BedsideVoicemailViewController: UIViewController {
         view.setNeedsLayout()
     }
 
-    private func configure(_ button: UIButton, title: String, symbol: String, color: UIColor, size: CGFloat) {
+    private func configure(_ button: UIButton, title: String, symbol: String, color: UIColor) {
         var config = UIButton.Configuration.filled()
         config.title = BedsideText.string(title)
         config.image = UIImage(systemName: symbol)
         config.imagePadding = 12
-        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: size * 0.8)
         config.baseBackgroundColor = color; config.baseForegroundColor = .white
         config.cornerStyle = .large
         config.contentInsets = .init(top: 20, leading: 20, bottom: 20, trailing: 20)
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = PorchStyle.centeredTextAttributes(attributes); attributes.font = PorchStyle.systemFont(size, weight: .semibold); return attributes
-        }
         button.configuration = config
         button.titleLabel?.numberOfLines = 0
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.horizontalSizeClass != traitCollection.horizontalSizeClass { applySizes() }
+    }
+
+    /// Larger words, photo and buttons when the window is wide, as on a full-screen iPad.
+    private func applySizes() {
+        let large = traitCollection.horizontalSizeClass == .regular
+        titleLabel.font = PorchStyle.systemFont(large ? 60 : 36, weight: .semibold)
+        statusLabel.font = PorchStyle.systemFont(large ? 38 : 26)
+        timerLabel.font = .monospacedDigitSystemFont(ofSize: large ? 64 : 44, weight: .semibold)
+        hintLabel.font = PorchStyle.systemFont(large ? 32 : 22)
+        recordingDot.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: large ? 48 : 32)
+        identityWidth.constant = large ? 240 : 160
+        if RecipientAppearance.photo(contact.photoData) == nil {
+            identity.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: large ? 120 : 80)
+        }
+        let buttonSize: CGFloat = large ? 40 : 28
+        for button in [sendButton, cancelButton] {
+            button.configuration?.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: buttonSize * 0.8)
+            button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var attributes = PorchStyle.centeredTextAttributes(attributes); attributes.font = PorchStyle.systemFont(buttonSize, weight: .semibold); return attributes
+            }
+        }
+        sendHeight.constant = large ? 112 : 80
     }
 
     override func viewDidAppear(_ animated: Bool) {

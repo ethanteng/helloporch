@@ -761,7 +761,12 @@ class CaregiverFormViewController: UIViewController, UITextFieldDelegate {
         keyboard.field = customVisible ? activeField : nil
         nativeKeyboardButton.configuration?.title = hardwareKeyboardConnected ? "Keyboard help" : (UIDevice.current.userInterfaceIdiom == .phone ? "iPhone keyboard" : "iPad keyboard")
         keyboardFooter.isHidden = !keyboardControlsEnabled || customVisible
-        hardwareHint.isHidden = !hardwareKeyboardConnected || useTouchKeyboard || activeField == nil || UIDevice.current.userInterfaceIdiom != .pad
+        hardwareHint.isHidden = !hardwareKeyboardConnected || useTouchKeyboard || activeField == nil || traitCollection.userInterfaceIdiom != .pad
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.userInterfaceIdiom != traitCollection.userInterfaceIdiom { updateKeyboardUI() }
     }
 
     @objc private func showTouchKeyboard() {
