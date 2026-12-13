@@ -1,5 +1,6 @@
 import datetime as dt
 import plistlib
+import subprocess
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -24,6 +25,33 @@ def profile(driver=False):
             "beta-reports-active": True, "get-task-allow": False,
             **({DRIVER: True, USB: [{"idVendor": 6790, "idProduct": 29987}]} if driver else
                {"aps-environment": "production", COMMUNICATES: True, "com.apple.developer.associated-domains": "*"})}}
+
+
+class TestFlightSDKTests(unittest.TestCase):
+    def test_requires_sdk_27_1_before_preparing_signing(self):
+        script = Path(__file__).with_name("testflight.sh")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            xcrun = path / "xcrun"
+            xcrun.write_text('#!/bin/sh\nprintf "%s\\n" "$TEST_SDK_VERSION"\n')
+            xcrun.chmod(0o755)
+            # Stop at the first signing setup command without touching signing files.
+            mkdir = path / "mkdir"
+            mkdir.write_text("#!/bin/sh\nexit 42\n")
+            mkdir.chmod(0o755)
+            env = dict.fromkeys(("APPLE_TEAM_ID", "IOS_BUNDLE_ID", "ASC_KEY_ID", "ASC_ISSUER_ID",
+                                 "ASC_PRIVATE_KEY", "IOS_DISTRIBUTION_P12", "IOS_DISTRIBUTION_PASSWORD",
+                                 "IOS_APPSTORE_PROFILE", "GITHUB_RUN_NUMBER", "GITHUB_RUN_ATTEMPT"), "test")
+            env.update(PATH=folder, HOME=str(Path.home()), RUNNER_TEMP=folder,
+                       PORCH_DISTRIBUTION_VARIANT="family")
+            for version, expected in [("26.5", 1), ("27.0", 1), ("27.0.9", 1), ("invalid", 1),
+                                      ("27.1", 42), ("27.1.0", 42), ("27.2", 42), ("28.0", 42)]:
+                with self.subTest(version=version):
+                    result = subprocess.run(["/bin/bash", str(script)], capture_output=True, text=True,
+                                            env={**env, "TEST_SDK_VERSION": version})
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                    if expected == 1:
+                        self.assertIn("iOS SDK 27.1 or later", result.stderr)
 
 
 class DistributionProfileTests(unittest.TestCase):

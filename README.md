@@ -103,7 +103,7 @@ To try the apps against a local server without real families, `scripts/seed-fami
 
 ### iPhone and iPad app
 
-Open `ios/Porch.xcodeproj` in Xcode 26 or newer. The app runs on iOS and iPadOS 15 and later.
+Open `ios/Porch.xcodeproj` in Xcode 27.1 or newer. The app runs on iOS and iPadOS 15 and later.
 
 | Scheme | Use |
 |---|---|

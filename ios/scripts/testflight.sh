@@ -25,6 +25,15 @@ for name in "${required[@]}"; do
   fi
 done
 
+# iPhone Duo requires the iOS 27.1 SDK for edge-to-edge layouts and vertical bars.
+sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
+if [[ ! "$sdk_version" =~ ^([0-9]+)\.([0-9]+)(\.[0-9]+)?$ ]] ||
+   (( 10#${BASH_REMATCH[1]} < 27 ||
+      (10#${BASH_REMATCH[1]} == 27 && 10#${BASH_REMATCH[2]} < 1) )); then
+  echo "TestFlight requires iOS SDK 27.1 or later for full iPhone Duo layouts (detected ${sdk_version:-no version})." >&2
+  exit 1
+fi
+
 signing_dir="$RUNNER_TEMP/porch-signing"
 keychain_path="$RUNNER_TEMP/porch-signing.keychain-db"
 mkdir -p "$signing_dir" "$HOME/.appstoreconnect/private_keys"

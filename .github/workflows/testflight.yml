@@ -30,10 +30,13 @@ jobs:
   upload:
     if: ${{ !cancelled() && (inputs.verify_only || needs.calling-server.result == 'success') }}
     needs: calling-server
-    runs-on: macos-26
+    # iOS 27 shows apps built with an older SDK letterboxed on iPhone Duo's inner
+    # screen and pillarboxed on its outer one. macos-26 only has Xcode 26.
+    runs-on: xcode-27
     timeout-minutes: 30
     environment: testflight
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
