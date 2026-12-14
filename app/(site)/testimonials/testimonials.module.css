@@ -42,12 +42,6 @@
   scroll-margin-top: 24px;
 }
 
-.mark {
-  height: 44px;
-  font: 700 112px/1 var(--serif);
-  color: var(--tomato);
-}
-
 .card blockquote {
   display: flex;
   flex-direction: column;

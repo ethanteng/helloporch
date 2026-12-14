@@ -161,9 +161,6 @@ export function Testimonial() {
   const t = testimonials[0];
   return (
     <figure className={styles.testimonial}>
-      <span className={styles.testimonialMark} aria-hidden="true">
-        “
-      </span>
       <blockquote>
         {t.paragraphs.map((p) => (
           <p key={p}>{p}</p>

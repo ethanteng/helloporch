@@ -31,9 +31,6 @@ export default function TestimonialsPage() {
           <section className={styles.list} aria-label="Testimonials">
             {testimonials.map((t) => (
               <figure key={t.id} id={t.id} className={styles.card}>
-                <span className={styles.mark} aria-hidden="true">
-                  “
-                </span>
                 <blockquote>
                   {t.paragraphs.map((p) => (
                     <p key={p}>{p}</p>
