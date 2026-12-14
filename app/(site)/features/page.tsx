@@ -41,7 +41,7 @@ export default function FeaturesPage() {
                 </p>
                 <p>
                   Family members call from the Porch app on iPhone or Android. With drop-ins enabled, Porch can answer
-                  approved calls automatically while the tablet shows its clock.
+                  approved calls automatically.
                 </p>
               </div>
               <ul className={story.forList} aria-label="Who Porch is for">

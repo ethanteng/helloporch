@@ -58,8 +58,8 @@ const CHAPTERS: Chapter[] = [
     body: (
       <>
         <p>
-          When someone you’ve approved for drop-ins calls while the tablet shows its clock, Porch announces who’s
-          calling and counts down before connecting. Your loved one can stop the call, or let Porch answer for them.
+          When someone you’ve approved for drop-ins calls, Porch announces who’s calling and counts down before
+          connecting. Your loved one can stop the call, or let Porch answer for them.
         </p>
         <p>
           Family can call using the Porch app or from an approved phone number. Everyone else is blocked by
