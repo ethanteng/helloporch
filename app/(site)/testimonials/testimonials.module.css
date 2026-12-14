@@ -1,0 +1,61 @@
+/* Families' words about Porch, one card each, set like the quote on the home page. */
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(32px, 5vw, 56px) clamp(16px, 5vw, 64px) 0;
+  text-align: center;
+}
+
+.title {
+  font: 400 clamp(52px, 7vw, 88px) / 1.02 var(--serif);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.title em {
+  font-weight: 700;
+  color: var(--tomato);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: clamp(40px, 5vw, 64px) clamp(16px, 3vw, 40px) clamp(72px, 9vw, 112px);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  max-width: 920px;
+  margin: 0;
+  padding: clamp(28px, 5vw, 56px) clamp(20px, 5vw, 64px);
+  border-radius: clamp(32px, 4vw, 48px);
+  background: var(--paper);
+  text-align: center;
+  scroll-margin-top: 24px;
+}
+
+.card blockquote {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+}
+
+.card blockquote p {
+  font: italic 400 clamp(21px, 2.1vw, 26px) / 1.45 var(--serif);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.card figcaption {
+  font: 500 17px var(--sans);
+  color: var(--muted);
+}

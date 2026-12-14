@@ -482,22 +482,19 @@
   color: var(--muted-2);
 }
 
-/* ---------- A family's words, after "One on Porch" ---------- */
+/* ---------- A family's words, after "One on Porch", in a card like those on /testimonials ---------- */
 .testimonial {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 18px;
-  max-width: 860px;
-  margin: 0 auto;
-  padding: 0 40px 104px;
+  width: calc(100% - 80px);
+  max-width: 920px;
+  margin: 0 auto 72px;
+  padding: clamp(28px, 5vw, 56px) clamp(20px, 5vw, 64px);
+  border-radius: clamp(32px, 4vw, 48px);
+  background: var(--paper);
   text-align: center;
-}
-
-.testimonialMark {
-  height: 44px;
-  font: 700 112px/1 var(--serif);
-  color: var(--tomato);
 }
 
 .testimonial blockquote {
@@ -631,7 +628,6 @@
   .more,
   .devices,
   .next,
-  .testimonial,
   .founder {
     padding-left: 16px;
     padding-right: 16px;
@@ -643,6 +639,9 @@
     margin-left: 16px;
     margin-right: 16px;
     border-radius: 32px;
+  }
+  .testimonial {
+    width: calc(100% - 32px);
   }
   .safetyArt {
     min-height: 0;
