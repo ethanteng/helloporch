@@ -23,7 +23,7 @@ const options = [
     setup: "A compatible iPad or Android tablet, a big-button corded phone, and adapters.",
     cost: "Invite-only pilot. Families provide most of the hardware.",
     start: "Press the photo button you set up for a video call to that person.",
-    answer: "Yes, for approved video drop-ins while the tablet shows its clock.",
+    answer: "Yes, for approved video drop-ins.",
   },
   {
     name: "FaceTime on iPad",

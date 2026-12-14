@@ -42,7 +42,7 @@ export default function Home() {
               </p>
               <p className={styles.splitLede}>
                 It’s made for people with dementia, Parkinson’s, or shaky hands. Porch can also answer calls from approved
-                family members automatically while the tablet shows its clock.
+                family members automatically.
               </p>
             </div>
             <div className={styles.heroActions}>
@@ -144,7 +144,7 @@ export default function Home() {
             </>
           }
         >
-          When the tablet shows its clock, Porch can answer calls automatically from people you’ve approved for drop-ins.
+          Porch can answer calls automatically from people you’ve approved for drop-ins.
           It says who’s calling and counts down, giving your loved one time to stop the call before it connects.
         </SafetySection>
 

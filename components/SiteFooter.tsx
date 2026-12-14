@@ -8,7 +8,7 @@ export default function SiteFooter() {
         <div>© 2026 Porch</div>
         <div>Made for families, by a family.</div>
         <Link href="/video-calling-for-dementia" className="footer__link">
-          Video calling for dementia
+          Compare options
         </Link>
         <Link href="/privacy" className="footer__link">
           Privacy policy
