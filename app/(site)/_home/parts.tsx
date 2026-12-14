@@ -5,6 +5,7 @@ import Link from "next/link";
 import PorchFace, { type Who } from "@/components/PorchFace";
 import PorchKeypad, { ScreenKey } from "@/components/PorchKeypad";
 import { ShieldIcon, SpeakerIcon, VideoIcon } from "../features/icons";
+import { testimonials } from "../testimonials/testimonials";
 import styles from "./home.module.css";
 
 /* ---------- The keypad we're designing, with a tag saying so ---------- */
@@ -154,23 +155,23 @@ export function SafetySection({ title, children }: { title: ReactNode; children:
   );
 }
 
-/* ---------- A family using Porch, in their own words (lightly edited) ---------- */
+/* ---------- A family using Porch, in their own words (the first on /testimonials) ---------- */
 
 export function Testimonial() {
+  const t = testimonials[0];
   return (
     <figure className={styles.testimonial}>
       <span className={styles.testimonialMark} aria-hidden="true">
         “
       </span>
       <blockquote>
-        <p>
-          Mom used Porch to call me tonight because she was confused about a possible appointment on Monday. What was
-          really encouraging was that she recognized something didn’t quite make sense, called me on her own to check,
-          and felt reassured afterward. She was engaged and responsive the whole time we talked.
-        </p>
-        <p>It’s a great example of how Porch is helping her keep some of her independence!</p>
+        {t.paragraphs.map((p) => (
+          <p key={p}>{p}</p>
+        ))}
       </blockquote>
-      <figcaption>Robert · Fremont, CA</figcaption>
+      <figcaption>
+        {t.name} · {t.place}
+      </figcaption>
     </figure>
   );
 }
