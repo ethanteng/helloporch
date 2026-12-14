@@ -6,7 +6,7 @@ import SiteFooter from "@/components/SiteFooter";
 import SiteNav from "@/components/SiteNav";
 import { WaitlistProvider } from "@/components/Waitlist";
 import { JoinSection, PilotButton } from "@/components/PilotJoin";
-import { CallLog, Compare, DeviceIllustration, FounderNote, KeysCloseUp, SafetySection } from "./_home/parts";
+import { CallLog, Compare, DeviceIllustration, FounderNote, KeysCloseUp, SafetySection, Testimonial } from "./_home/parts";
 import styles from "./_home/home.module.css";
 import { clip } from "./features/clips";
 import { AddPersonIcon, PhoneIcon, SmartphoneIcon, TabletIcon, TextIcon } from "./features/icons";
@@ -136,6 +136,8 @@ export default function Home() {
         </section>
 
         <Compare />
+
+        <Testimonial />
 
         <SafetySection
           title={

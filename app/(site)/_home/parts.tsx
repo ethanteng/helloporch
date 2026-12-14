@@ -154,6 +154,27 @@ export function SafetySection({ title, children }: { title: ReactNode; children:
   );
 }
 
+/* ---------- A family using Porch, in their own words (lightly edited) ---------- */
+
+export function Testimonial() {
+  return (
+    <figure className={styles.testimonial}>
+      <span className={styles.testimonialMark} aria-hidden="true">
+        “
+      </span>
+      <blockquote>
+        <p>
+          Mom used Porch to call me tonight because she was confused about a possible appointment on Monday. What was
+          really encouraging was that she recognized something didn’t quite make sense, called me on her own to check,
+          and felt reassured afterward. She was engaged and responsive the whole time we talked.
+        </p>
+        <p>It’s a great example of how Porch is helping her keep some of her independence!</p>
+      </blockquote>
+      <figcaption>Robert · Fremont, CA</figcaption>
+    </figure>
+  );
+}
+
 /* ---------- Ethan, in his own words from the intro film ---------- */
 
 export function FounderNote() {

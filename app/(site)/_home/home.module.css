@@ -482,6 +482,42 @@
   color: var(--muted-2);
 }
 
+/* ---------- A family's words, after "One on Porch" ---------- */
+.testimonial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0 40px 104px;
+  text-align: center;
+}
+
+.testimonialMark {
+  height: 44px;
+  font: 700 112px/1 var(--serif);
+  color: var(--tomato);
+}
+
+.testimonial blockquote {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+}
+
+.testimonial blockquote p {
+  font: italic 400 clamp(21px, 2.1vw, 26px) / 1.45 var(--serif);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.testimonial figcaption {
+  font: 500 17px var(--sans);
+  color: var(--muted);
+}
+
 /* ---------- Founder note ---------- */
 .founder {
   display: flex;
@@ -595,6 +631,7 @@
   .more,
   .devices,
   .next,
+  .testimonial,
   .founder {
     padding-left: 16px;
     padding-right: 16px;
