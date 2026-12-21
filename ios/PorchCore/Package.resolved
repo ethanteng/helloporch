@@ -5,8 +5,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/PhoneNumberKit/PhoneNumberKit",
       "state" : {
-        "revision" : "15c27dbf811e96b9fe48525389ffe042adb9f8cb",
-        "version" : "5.0.9"
+        "revision" : "77bee85ba05da94379b8863e78720a2e61472307",
+        "version" : "5.0.16"
       }
     }
   ],

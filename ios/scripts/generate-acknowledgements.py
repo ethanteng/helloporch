@@ -7,7 +7,7 @@ packages (open the project or build it):
     python3 ios/scripts/generate-acknowledgements.py [--packages <SourcePackages>]
 
 Each pinned package's license comes from its checkout. The WebRTC and LiveKit
-UniFFI binaries compile in other libraries and Rust crates without shipping
+FFI binaries compile in other libraries and Rust crates without shipping
 their notices, so those are found in the binaries and their licenses are
 fetched from upstream and crates.io. The family bundle leaves out the
 Cell2Jack driver's Apple sample code, which only the Porch build embeds. The
@@ -34,7 +34,7 @@ FONTS = [("Bricolage Grotesque", "BricolageGrotesque"), ("DM Sans", "DMSans"), (
 
 PACKAGES = {
     "client-sdk-swift": ("LiveKit Swift SDK", "Apache-2.0"),
-    "livekit-uniffi-xcframework": ("LiveKit UniFFI", "Apache-2.0"),
+    "livekit-ffi-xcframework": ("LiveKit FFI", "Apache-2.0"),
     "phonenumberkit": ("PhoneNumberKit", "MIT"),
     "webrtc-xcframework": ("LiveKit WebRTC", "MIT"),
 }
@@ -64,6 +64,9 @@ WEBRTC_LIBRARIES = [
 
 # Official texts for crates that name a license without including its file.
 LICENSE_TEXTS = {"MPL-2.0": "https://www.mozilla.org/media/MPL/2.0/index.txt"}
+# Crates offered under MIT whose license file, with the author's notice, is only in their repository.
+OBJC2_LICENSE = "https://raw.githubusercontent.com/madsmtm/objc2/main/LICENSE-MIT.txt"
+MIT_TEXTS = {"objc2": OBJC2_LICENSE, "objc2-ui-kit": OBJC2_LICENSE}
 
 
 def fetch(url):
@@ -157,16 +160,18 @@ def crate(name, version):
         if mit:
             notices, license = mit, "MIT"
     text = "\n\n".join(clean(files[file]) for file in notices)
+    if not text and name in MIT_TEXTS:
+        text, license = clean(fetch(MIT_TEXTS[name]).decode()), "MIT"
     if not text and license in LICENSE_TEXTS:
         text = clean(fetch(LICENSE_TEXTS[license]).decode())
     if not text:
         raise SystemExit(f"{name} {version} has no license file; add its {license} text to LICENSE_TEXTS.")
     return entry(f"{name} {version}", license,
-                 f"{text}\n\nIncluded in LiveKit UniFFI. Source: https://crates.io/crates/{name}/{version}")
+                 f"{text}\n\nIncluded in LiveKit FFI. Source: https://crates.io/crates/{name}/{version}")
 
 
 def rust_crates(packages):
-    contents = framework_binary(packages, "livekit-uniffi-xcframework").read_bytes().decode("latin-1")
+    contents = framework_binary(packages, "livekit-ffi-xcframework").read_bytes().decode("latin-1")
     found = set(re.findall(r"index\.crates\.io-[0-9a-f]+/([A-Za-z0-9_-]+?)-(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)/",
                            contents))
     return [crate(name, version) for name, version in sorted(found)]
