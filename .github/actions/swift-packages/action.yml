@@ -23,7 +23,7 @@ runs:
     # An older cache is still worth restoring: only what changed is fetched.
     - name: Restore Swift packages
       id: restore
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ios/build/packages
         key: ${{ steps.key.outputs.key }}
@@ -52,7 +52,7 @@ runs:
     - name: Restore Swift packages a parallel job saved
       id: restore_again
       if: steps.fetch.outputs.ok != 'true' && steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ios/build/packages
         key: ${{ steps.key.outputs.key }}
@@ -72,7 +72,7 @@ runs:
     - name: Restore Swift packages a parallel job saved before the last try
       id: restore_last
       if: steps.fetch_again.outputs.ok == 'false' && steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ios/build/packages
         key: ${{ steps.key.outputs.key }}
@@ -88,7 +88,7 @@ runs:
     # Parallel jobs race to save the same key; the ones that lose only log a warning.
     - name: Save Swift packages
       if: steps.restore.outputs.cache-hit != 'true' && steps.restore_again.outputs.cache-hit != 'true' && steps.restore_last.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ios/build/packages
         key: ${{ steps.key.outputs.key }}

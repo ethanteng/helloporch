@@ -49,7 +49,7 @@ jobs:
       PORCH_VERIFY_ONLY: ${{ inputs.verify_only }}
       PORCH_DISTRIBUTION_VARIANT: ${{ inputs.variant }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch Swift packages
         uses: ./.github/actions/swift-packages
       - name: Test contact validation and keypad handling
