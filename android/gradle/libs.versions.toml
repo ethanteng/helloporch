@@ -1,25 +1,23 @@
-# Every version is pinned. Libraries from android/PLAN.md are added in the phase that first uses them.
+# Every version is pinned, to a release at least two weeks old. Libraries from android/PLAN.md are added in the phase
+# that first uses them.
 [versions]
-agp = "9.5.0"
+agp = "9.5.3"
 kotlin = "2.4.21"
-kotlinxSerialization = "1.12.0"
+kotlinxSerialization = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 okhttp = "5.5.1"
-lifecycle = "2.11.0"
-libphonenumber = "9.0.42"
+lifecycle = "2.11.1"
+libphonenumber = "9.0.45"
+# From 2026.12.00 on, Compose needs compileSdk 37.1.
 composeBom = "2026.09.00"
 activityCompose = "1.13.0"
 coreKtx = "1.19.1"
 zxing = "3.5.4"
-# 2.30.0 came out 2026-11-03; this is the newest release at least two weeks old when phase 3 began.
-livekit = "2.29.1"
-# 35.1.0 came out 2026-10-21, the newest release at least two weeks old when ringing a closed Porch began.
-firebaseBom = "35.1.0"
-# 15.3.0 came out 2026-10-13, the newest release at least two weeks old when the About page began.
+livekit = "2.31.0"
+firebaseBom = "35.2.0"
 aboutLibraries = "15.3.0"
-# 1.11.1 came out 2026-09-11, the newest release at least two weeks old when the bedside began playing messages.
 media3 = "1.11.1"
-camerax = "1.6.2"
+camerax = "1.7.0"
 mlkit-face = "16.1.7"
 
 [libraries]
