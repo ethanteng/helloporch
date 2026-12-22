@@ -770,7 +770,11 @@ final class SystemCallViewController: UIViewController, RoomDelegate {
         Task { @MainActor [weak self] in self?.translation?.peopleChanged(); self?.refresh() }
     }
     nonisolated func room(_ room: Room, didCompleteReconnectWithMode mode: ReconnectMode) {
-        Task { @MainActor [weak self] in self?.translation?.peopleChanged(); self?.refresh() }
+        Task { @MainActor [weak self] in
+            guard let self, room === self.observedRoom, room === SystemIncomingCalls.shared.room else { return }
+            self.translation?.reconnectCompleted(mode)
+            self.translation?.peopleChanged(); self.refresh()
+        }
     }
     /// The bedside says when someone leaves a call that goes on, such as Ethan leaving Mom and David talking.
     nonisolated func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) {

@@ -2804,6 +2804,31 @@ final class CallScreenLayoutTests: XCTestCase {
         XCTAssertLessThan(CallTranslation.besideTranslation, 1)
     }
 
+    @MainActor func testFullReconnectRestoresVoiceLevelsWithoutStoppingTranslation() throws {
+        let room = Room()
+        let agent = HangupTestParticipant(room: room, identity: Participant.Identity(from: "translator"))
+        agent._state.mutate { $0.kind = .agent }
+        let bedside = HangupTestParticipant(room: room, identity: Participant.Identity(from: "bedside"))
+        let json = #"{"id":"c","from":"me","to":"bedside","mode":"video","kind":"call","state":"accepted","createdAt":1,"expiresAt":9007199254740991,"callerName":"Mom","translationAvailable":true,"translation":{"on":true,"language":"zh-Hant","by":"me","at":1}}"#
+        let record = try JSONDecoder().decode(FamilyCallRecord.self, from: Data(json.utf8))
+        let translation = CallTranslation(bedside: false, credential: FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "me.secret", role: .family),
+                                          callID: "c", peerName: "Mom", room: { room }, call: { record })
+        translation.receive(Data(#"{"type":"state","on":true,"language":"zh-Hant"}"#.utf8), topic: CallTranslationMessage.topic, from: agent)
+        func speaking() {
+            translation.receive(Data(#"{"type":"speaking","on":true}"#.utf8), topic: CallTranslationMessage.topic, from: agent)
+        }
+        speaking()
+        XCTAssertEqual(translation.voiceLevel(of: bedside), CallTranslation.underTranslator)
+        translation.reconnectCompleted(.quick)
+        XCTAssertEqual(translation.voiceLevel(of: bedside), CallTranslation.underTranslator)
+        translation.reconnectCompleted(.full)
+        XCTAssertTrue(translation.isOn)
+        XCTAssertTrue(translation.canChangeLanguage)
+        XCTAssertEqual(translation.voiceLevel(of: bedside), CallTranslation.besideTranslation)
+        speaking()
+        XCTAssertEqual(translation.voiceLevel(of: bedside), CallTranslation.underTranslator, "Fresh speaking messages still lower other voices")
+    }
+
     @MainActor func testAnAddedPhoneStaysOnWhileThisPhoneRejoinsTheCall() throws {
         let json = #"{"id":"c","from":"me","to":"bedside","mode":"video","kind":"call","state":"accepted","createdAt":1,"expiresAt":9007199254740991,"callerName":"Mom","phoneGuest":{"id":"g","label":"Bank","addedBy":"me"}}"#
         let record = try JSONDecoder().decode(FamilyCallRecord.self, from: Data(json.utf8)), host = UIViewController(), room = Room()

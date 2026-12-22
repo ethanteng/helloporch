@@ -1462,7 +1462,11 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
     nonisolated func room(_ room: Room, didCompleteReconnectWithMode mode: ReconnectMode) {
         Task { @MainActor [weak self] in
             guard let self, room === self.room, !self.isEnding, !self.hasFailed else { return }
-            if mode == .full { self.translation?.peopleChanged(); self.endIfNobodyComesBack() }
+            if mode == .full {
+                self.translation?.reconnectCompleted(mode)
+                self.translation?.peopleChanged()
+                self.endIfNobodyComesBack()
+            }
             self.refresh()
         }
     }
