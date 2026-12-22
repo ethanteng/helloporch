@@ -15,11 +15,13 @@ concurrency:
   group: ipad-build-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
-# The jobs run in parallel. Each simulator job starts booting its simulator
-# right after checkout, because a first boot takes minutes on a fresh runner,
-# and builds its scheme once for arm64 with build-for-testing so the test runs
-# do not recompile anything. Test destinations pin arch=arm64: each simulator
-# also matches x86_64, and test-without-building follows whichever
+# The release job runs first, as it needs no simulator: a runner whose
+# simulator stalls can hold up the queue until its job times out. The simulator
+# jobs then run in parallel, even if the release job failed. Each starts booting
+# its simulator right after checkout, because a first boot takes minutes on a
+# fresh runner, and builds its scheme once for arm64 with build-for-testing so
+# the test runs do not recompile anything. Test destinations pin arch=arm64: each
+# simulator also matches x86_64, and test-without-building follows whichever
 # architecture xcodebuild lists first.
 #
 # DriverKit extensions cannot run in Simulator and require development
@@ -34,6 +36,8 @@ env:
 jobs:
   ipad:
     name: iPad tests and screenshots
+    needs: release
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
@@ -118,6 +122,8 @@ jobs:
           retention-days: 7
   iphone:
     name: iPhone tests and screenshot
+    needs: release
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -205,6 +211,8 @@ jobs:
           if grep -rqi cell2jack ios/build/device/Build/Products/Release-iphoneos/PorchFamily.app/Settings.bundle; then exit 1; fi
   family:
     name: Family app tests
+    needs: release
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
