@@ -2,14 +2,14 @@
 # that first uses them.
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kotlinxSerialization = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 okhttp = "5.5.1"
 lifecycle = "2.11.1"
 libphonenumber = "9.0.45"
 # From 2026.12.00 on, Compose needs compileSdk 37.1.
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 coreKtx = "1.19.1"
 zxing = "3.5.4"
