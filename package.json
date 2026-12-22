@@ -14,7 +14,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
     "@next/third-parties": "16.5.1",
-    "@vercel/blob": "^2.9.0",
+    "@vercel/blob": "^3.0.1",
     "botid": "1.5.14",
     "livekit-client": "^2.26.2",
     "livekit-server-sdk": "^2.20.1",
