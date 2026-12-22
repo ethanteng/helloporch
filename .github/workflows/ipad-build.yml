@@ -37,7 +37,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start booting an iPad simulator
         run: |
           device_id="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devices=json.load(sys.stdin)["devices"]; print(next(d["udid"] for group in devices.values() for d in group if "iPad" in d["name"]))')"
@@ -105,13 +105,13 @@ jobs:
           exit "$failed"
       - name: Save the iPad screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Porch-iPad-screenshots
           path: ios/build/screenshots/*.png
           retention-days: 7
       - name: Save simulator app for local testing
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Porch-simulator
           path: ios/build/simulator/Build/Products/Debug-iphonesimulator/Porch.app
@@ -121,7 +121,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start booting an iPhone simulator
         run: |
           device_id="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devices=json.load(sys.stdin)["devices"]; print(next(d["udid"] for group in devices.values() for d in group if "iPhone" in d["name"] and "Duo" not in d["name"]))')"
@@ -161,7 +161,7 @@ jobs:
           exit "$failed"
       - name: Save the iPhone screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Porch-iPhone-screenshot
           path: ios/build/screenshots/*.png
@@ -171,7 +171,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check Xcode
         run: xcodebuild -version
       - name: Fetch Swift packages
@@ -208,7 +208,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start booting an iPhone simulator
         run: |
           device_id="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devices=json.load(sys.stdin)["devices"]; print(next(d["udid"] for group in devices.values() for d in group if "iPhone" in d["name"] and "Duo" not in d["name"]))')"
