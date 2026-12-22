@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.ethanteng.helloporch.core.BedsideLanguage
 import com.ethanteng.helloporch.core.CallContact
+import com.ethanteng.helloporch.core.CallDepartures
 import com.ethanteng.helloporch.core.CallGuestRules
 import com.ethanteng.helloporch.core.CallInactivityTimer
 import com.ethanteng.helloporch.core.CallPreferences
@@ -29,6 +30,7 @@ import com.ethanteng.helloporch.core.KeypadAction
 import com.ethanteng.helloporch.core.LiveKitAddress
 import com.ethanteng.helloporch.core.NativeCall
 import com.ethanteng.helloporch.core.PorchExperience
+import com.ethanteng.helloporch.core.RejoinWait
 import io.livekit.android.LiveKit
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.room.Room
@@ -40,11 +42,16 @@ import io.livekit.android.util.flow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -112,6 +119,8 @@ class PorchCall(
     /** Each person's name while they're in the room, by identity: LiveKit has cleared it by the time they've left. */
     private val peerNames = mutableMapOf<String, String>()
     private var leftJob: Job? = null
+    /** Ends the call if nobody is back a little while after this device rejoined it. */
+    private val rejoin = RejoinWait(scope, ::endIfNobodyCameBack)
     /** Replaced by a room of its own when the call moves to their phone, so a late Porch answer can't join it. */
     var room: Room by mutableStateOf(LiveKit.create(app)); private set
     private var roomJobs: List<Job> = emptyList()
@@ -215,8 +224,15 @@ class PorchCall(
      * buttons follow them rather than reading them once. */
     private fun watch(room: Room) {
         roomJobs.forEach { it.cancel() }
+        rejoin.cancel()
         roomJobs = listOf(
-            scope.launch { room.events.events.collect(::handle) },
+            // Whether LiveKit is rejoining the room is read as it raises each event, off the main thread. By the time
+            // the main thread gets to one, the room can be back, and events raised together can arrive in any order.
+            scope.launch {
+                room.events.events.map { it to (room.state == Room.State.RECONNECTING) }
+                    .flowOn(Dispatchers.Default).buffer(Channel.UNLIMITED)
+                    .collect { (event, rejoining) -> handle(event, rejoining) }
+            },
             scope.launch { room.localParticipant::isMicrophoneEnabled.flow.collect { microphoneOn = it } },
             scope.launch { room.localParticipant::isCameraEnabled.flow.collect { cameraOn = it } },
         )
@@ -452,9 +468,12 @@ class PorchCall(
 
     private fun refresh() {
         if (ending || failed) return
+        val peers = people
+        // While LiveKit rejoins, the room looks empty, and the screen keeps saying Reconnecting…. The state is read
+        // second: LiveKit changes it, then empties the room, on a thread of its own.
+        if (room.state == Room.State.RECONNECTING) return
         updateKeypadHint()
         translation?.refresh()
-        val peers = people
         for (peer in peers) {
             val identity = peer.identity?.value ?: continue
             peer.name?.takeIf { it.isNotEmpty() }?.let { peerNames[identity] = it }
@@ -473,6 +492,7 @@ class PorchCall(
                     playConnectionCue()
                     status = connectedStatus(ConnectedCall.PHONE)
                 }
+                leg == null && hasConnectedPeer && rejoin.waiting -> status = text("Reconnecting…")
                 inboundPhone -> status = text("Connecting audio…")
                 else -> {
                     if (mediaReady && !hasConnectedPeer) ringback.start()
@@ -489,6 +509,7 @@ class PorchCall(
         } else if (mediaReady && !hasConnectedPeer && !accepted && !switchingToPhone) ringback.start()
         status = when {
             peers.isNotEmpty() -> if (!mediaReady) text("Connecting audio…") else connectedStatus(if (video) ConnectedCall.VIDEO else ConnectedCall.VOICE)
+            hasConnectedPeer && rejoin.waiting -> text("Reconnecting…")
             accepted -> text("Connecting with %@…", peerName)
             phoneNumber != null -> text("Calling %@ on Porch…", name)
             // Ringing whoever takes the bedside's calls while it's away: "Calling Lee for Mom…".
@@ -634,12 +655,14 @@ class PorchCall(
         cue.play(CallTone.CONNECTED)
     }
 
-    private fun handle(event: RoomEvent) {
+    private fun handle(event: RoomEvent, rejoining: Boolean) {
         // A replaced room's late events don't belong to this call.
         if (event.room !== room) return
         when (event) {
-            is RoomEvent.ParticipantDisconnected -> participantLeft(event.participant)
-            is RoomEvent.Reconnecting -> if (!ending && !failed) { inactivity.reset(); status = text("Reconnecting…") }
+            is RoomEvent.ParticipantDisconnected -> participantLeft(event.participant, rejoining)
+            // LiveKit says these only when it rejoins the room. Resuming the connection keeps everyone in it.
+            is RoomEvent.Reconnecting -> if (!ending && !failed) { rejoin.cancel(); inactivity.reset(); status = text("Reconnecting…") }
+            is RoomEvent.Reconnected -> if (!ending && !failed) { rejoin.start(); translation?.rejoined(); refresh() }
             is RoomEvent.Disconnected -> if (!ending && !switchingToPhone && mediaReady) finish(returning("The call disconnected."))
             // Even a word between the timer's ticks starts the silence over.
             is RoomEvent.ActiveSpeakersChanged -> checkInactivity(speaking = event.speakers.isNotEmpty())
@@ -655,19 +678,41 @@ class PorchCall(
         }
     }
 
-    private fun participantLeft(participant: Participant) {
+    private fun departures() = CallDepartures(
+        people.map { CallDepartures.Person(it.identity?.value, phone = it.kind == Participant.Kind.SIP) },
+        bedside = role == PorchExperience.BEDSIDE && !inboundPhone,
+        onPhone = onPhone, phoneIdentity = PHONE_IDENTITY, switchingToPhone = switchingToPhone, connected = hasConnectedPeer,
+    )
+
+    private fun participantLeft(participant: Participant, rejoining: Boolean) {
         if (ending) return
-        translation?.peopleChanged()
-        if (onPhone && participant.identity?.value == PHONE_IDENTITY) { finishPhoneCall(); return }
-        if (switchingToPhone || onPhone) return
-        // The bedside is never left on with only a phone a family caregiver added, such as a bank.
-        val bedside = role == PorchExperience.BEDSIDE && !inboundPhone
-        if (hasConnectedPeer && people.none { !bedside || it.kind != Participant.Kind.SIP }) finish(returning("Call ended."))
-        else {
-            // The call goes on without them, such as whoever rang in David hanging up.
-            val name = participant.name?.takeIf { it.isNotEmpty() } ?: participant.identity?.value?.let { peerNames[it] }
-            if (bedside && hasConnectedPeer && participant.kind != Participant.Kind.SIP && participant.kind != Participant.Kind.AGENT) name?.let(::noteLeft)
-            refresh()
+        val departures = departures()
+        val outcome = departures.left(participant.identity?.value, rejoining)
+        if (!rejoining) translation?.peopleChanged()
+        when (outcome) {
+            CallDepartures.Outcome.IGNORED -> {}
+            CallDepartures.Outcome.PHONE_ENDED -> finishPhoneCall()
+            CallDepartures.Outcome.ENDED -> finish(returning("Call ended."))
+            CallDepartures.Outcome.GOES_ON -> {
+                // The call goes on without them, such as whoever rang in David hanging up.
+                val name = participant.name?.takeIf { it.isNotEmpty() } ?: participant.identity?.value?.let { peerNames[it] }
+                if (departures.bedside && hasConnectedPeer && participant.kind != Participant.Kind.SIP && participant.kind != Participant.Kind.AGENT) name?.let(::noteLeft)
+                refresh()
+            }
+        }
+    }
+
+    /** Whoever hung up while this device was rejoining the call is never reported as leaving. */
+    private fun endIfNobodyCameBack() {
+        if (ending || failed) return
+        val departures = departures()
+        // The connection dropped again: the wait starts over once it's back.
+        if (room.state == Room.State.RECONNECTING) return
+        when (departures.afterRejoin()) {
+            CallDepartures.Outcome.IGNORED -> {}
+            CallDepartures.Outcome.PHONE_ENDED -> finishPhoneCall()
+            CallDepartures.Outcome.ENDED -> finish(returning("Call ended."))
+            CallDepartures.Outcome.GOES_ON -> refresh()
         }
     }
 
@@ -848,6 +893,7 @@ class PorchCall(
         if (ending) return
         ending = true
         clockJob?.cancel()
+        rejoin.cancel()
         // As iOS decides it: a Porch call that ended without anyone joining, that the caller didn't hang up, and that
         // didn't go on to their phone.
         val unanswered = onUnanswered.takeIf { !endedByCaller && !hasConnectedPeer && !accepted && !onPhone && !switchingToPhone }
