@@ -41,8 +41,15 @@ updates:
     cooldown: { default-days: 14 }
     open-pull-requests-limit: 5
     groups:
+      # Kotlin's minor versions are bigger steps, so they come on their own.
+      kotlin:
+        patterns: ['org.jetbrains.kotlin:*', 'org.jetbrains.kotlin.*']
       android:
         update-types: [minor, patch]
+    ignore:
+      # Needs compileSdk 37.1. Remove this when android/app/build.gradle.kts moves up from 37.
+      - dependency-name: androidx.compose:compose-bom
+        versions: ['>= 2026.12.00']
 
   # CI fails on these until ios/scripts/generate-acknowledgements.py is run on the branch (ios/README.md).
   - package-ecosystem: swift
