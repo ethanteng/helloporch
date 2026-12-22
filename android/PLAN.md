@@ -70,7 +70,7 @@ Requirements for a model we support:
 | UserDefaults (`porch.*` keys) | DataStore, using the same key names |
 | Keychain, AfterFirstUnlockThisDeviceOnly | AES-GCM blob in credential-encrypted storage, key in Android Keystore |
 | Keychain, WhenUnlockedThisDeviceOnly | Keystore key with `setUnlockedDeviceRequired(true)` |
-| LiveKit Swift SDK 2.17.0 | LiveKit Android SDK (`io.livekit:livekit-android`) |
+| LiveKit Swift SDK 2.20.1 | LiveKit Android SDK (`io.livekit:livekit-android`) |
 | PushKit VoIP push | FCM high-priority data message |
 | CallKit | Jetpack Core-Telecom (`androidx.core:core-telecom`), a `CallStyle` notification with a full-screen intent, and a `phoneCall` foreground service |
 | UNUserNotification alerts | FCM notification on a `messages` channel |
@@ -85,7 +85,7 @@ Requirements for a model we support:
 | CNContactViewController (Add to Contacts) | `ACTION_INSERT` contact intent |
 | MFMessageComposeViewController with a vCard | `ACTION_SENDTO` SMS with a vCard through `FileProvider`, falling back to the share sheet |
 | PHPicker / UIColorPicker | Photo Picker / a Compose palette with a hex field |
-| PhoneNumberKit 5.0.9 | libphonenumber |
+| PhoneNumberKit 5.0.16 | libphonenumber |
 | SFSafariViewController | Custom Tabs |
 | `isIdleTimerDisabled`, proximity monitoring | `FLAG_KEEP_SCREEN_ON`, `PROXIMITY_SCREEN_OFF_WAKE_LOCK` |
 | `pressesBegan` HID keys, `GCKeyboard` | `onKeyEvent` / `dispatchKeyEvent`, `InputManager` |

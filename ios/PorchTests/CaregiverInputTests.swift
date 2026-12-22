@@ -1365,7 +1365,7 @@ final class CaregiverInputTests: XCTestCase {
     }
 
     func testLicenseTextRewrapsToTheScreenButKeepsShortLinesAndParagraphs() {
-        let mit = Acknowledgement(title: "PhoneNumberKit 5.0.9", text: """
+        let mit = Acknowledgement(title: "PhoneNumberKit 5.0.16", text: """
         The MIT License (MIT)
 
         Copyright (c) 2018 Roy Marmelstein
