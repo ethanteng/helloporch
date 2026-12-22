@@ -208,12 +208,9 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
         captionJob?.cancel(); caption = null
     }
 
-    /** Null while this device rejoins the room, which looks empty until it's back. The state is read second, as in
-     * [PorchCall]. */
-    private fun translatorPresent(): Boolean? {
-        val present = room().remoteParticipants.values.any { it.kind == Participant.Kind.AGENT }
-        return present.takeIf { room().state != Room.State.RECONNECTING }
-    }
+    /** Null while room membership is uncertain, including while this device rejoins. */
+    private fun translatorPresent(): Boolean? =
+        room().connectedParticipants()?.any { it.kind == Participant.Kind.AGENT }
 
     /** How loud someone on the call plays while translation is on, so the translation stands out, as on iOS: under the
      * translator's voice, everyone. On family phones, the bedside's own voice stays lower in between too, since its

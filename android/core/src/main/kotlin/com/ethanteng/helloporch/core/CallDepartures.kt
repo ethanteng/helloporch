@@ -7,7 +7,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Whether a call goes on when someone leaves its room, as iOS's call screen decides it. When this device's connection
- * drops, LiveKit may rejoin the room, and then reports everyone as leaving though nobody did ([left]'s `rejoining`).
+ * drops, LiveKit may rejoin the room, and then reports everyone as leaving though nobody did.
  * Whoever really hung up meanwhile is never reported, so the room is looked at again once it's back ([afterRejoin]).
  */
 data class CallDepartures(
@@ -29,9 +29,9 @@ data class CallDepartures(
 
     enum class Outcome { IGNORED, GOES_ON, ENDED, PHONE_ENDED }
 
-    /** LiveKit says `identity` left. `rejoining`: this device was rejoining the room when it said so. */
+    /** LiveKit says `identity` left. A queued departure can arrive after that identity is back in the room. */
     fun left(identity: String?, rejoining: Boolean): Outcome = when {
-        rejoining -> Outcome.IGNORED
+        rejoining || (identity != null && people.any { it.identity == identity }) -> Outcome.IGNORED
         onPhone && identity == phoneIdentity -> Outcome.PHONE_ENDED
         onPhone || switchingToPhone -> Outcome.IGNORED
         else -> porchCall()
@@ -45,6 +45,15 @@ data class CallDepartures(
     }
 
     private fun porchCall() = if (connected && people.none { !bedside || !it.phone }) Outcome.ENDED else Outcome.GOES_ON
+}
+
+/** LiveKit replaces its participant map as the room changes, and restores it before marking a rejoin connected.
+ * A read crossing either transition is unknown, even if the room is connected by the end of the read. */
+fun <K, V> connectedRoomSnapshot(connected: () -> Boolean, participants: () -> Map<K, V>): Map<K, V>? {
+    if (!connected()) return null
+    val snapshot = participants()
+    if (!connected() || snapshot !== participants()) return null
+    return snapshot
 }
 
 /** Gives the others a little while to come back once this device has rejoined a call, as their connection may have

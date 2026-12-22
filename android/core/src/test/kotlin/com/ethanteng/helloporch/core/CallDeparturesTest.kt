@@ -5,6 +5,7 @@ import com.ethanteng.helloporch.core.CallDepartures.Person
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -27,6 +28,44 @@ class CallDeparturesTest {
         assertEquals(Outcome.IGNORED, call(onPhone = true).left("phone", rejoining = true))
         // One of several: nobody is said to have left the call.
         assertEquals(Outcome.IGNORED, call(david).left("mom", rejoining = true))
+    }
+
+    @Test fun aQueuedDepartureDoesNotEndACallWithTheSamePersonBack() {
+        assertEquals(Outcome.IGNORED, call(phone, onPhone = true).left("phone", rejoining = false))
+        assertEquals(Outcome.IGNORED, call(mom).left("mom", rejoining = false))
+        assertEquals(Outcome.IGNORED, call(david, bedside = true).left("david", rejoining = false))
+        assertEquals(Outcome.PHONE_ENDED, call(onPhone = true).left("phone", rejoining = false))
+    }
+
+    @Test fun aSnapshotTakenWhileRejoiningIsUnknownEvenIfTheRoomIsBackNow() {
+        var connected = false
+        val snapshot = connectedRoomSnapshot({ connected }) {
+            connected = true
+            emptyMap<String, Person>()
+        }
+        assertNull(snapshot)
+    }
+
+    @Test fun aSnapshotCrossingAFullRejoinCannotReportAnEmptyRoom() {
+        val restored = mapOf("phone" to phone)
+        var reads = 0
+        // The room is connected both before and after, but the participant map was replaced during the read.
+        val snapshot = connectedRoomSnapshot({ true }) {
+            if (reads++ == 0) emptyMap() else restored
+        }
+        assertNull(snapshot)
+        assertEquals(restored, connectedRoomSnapshot({ true }) { restored })
+    }
+
+    @Test fun aSnapshotCrossingTheStartOfAReconnectIsUnknown() {
+        var connected = true
+        val snapshot = connectedRoomSnapshot({ connected }) {
+            connected = false
+            emptyMap<String, Person>()
+        }
+        assertNull(snapshot)
+        // A genuinely empty room in a stable connection still supports a real hangup.
+        assertEquals(emptyMap(), connectedRoomSnapshot({ true }) { emptyMap<String, Person>() })
     }
 
     @Test fun aRealHangupEndsTheCall() {
