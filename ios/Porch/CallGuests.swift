@@ -23,6 +23,8 @@ import PorchCore
     private let callID: String
     private let room: () -> Room?
     private let snapshot: () -> Snapshot
+    /// Everyone else in the room. Tests stand in for it.
+    var others: (Room) -> [Participant] = { Array($0.remoteParticipants.values) }
     private var guest: FamilyPhoneGuest?
     /// Guests this phone already saw end, so a snapshot from before the hang-up can't bring one back.
     private var finished: Set<String> = []
@@ -60,9 +62,12 @@ import PorchCore
 
     /// Call whenever the room's participants or the household's call change.
     func refresh() {
+        // While LiveKit rejoins after a dropped connection the room looks empty, and an added phone would be taken for
+        // gone and hung up. The call screens refresh again once it's back.
+        guard room()?.connectionState != .reconnecting else { return }
         let current = snapshot(), call = current.call
         if guest == nil, let phone = call?.phoneGuest, phone.addedBy == myID, !finished.contains(phone.id) { track(phone) }
-        let peers = room()?.remoteParticipants.values.filter { $0.kind != .agent } ?? []
+        let peers = room().map(others)?.filter { $0.kind != .agent } ?? []
         if let guest {
             let leg = peers.first { $0.identity?.stringValue == guest.identity }
             let callStatus = leg?.attributes["sip.callStatus"]

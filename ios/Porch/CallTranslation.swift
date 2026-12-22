@@ -211,6 +211,8 @@ import PorchCore
 
     /// Someone joined or left. When the translator leaves, captions go and voices return to normal.
     func peopleChanged() {
+        // While LiveKit rejoins after a dropped connection the room looks empty, though the translator is still there.
+        guard room()?.connectionState != .reconnecting else { return }
         let present = room()?.remoteParticipants.values.contains { $0.kind == .agent } == true
         if translatorOn && !present { translatorOn = false; ended() }
         refresh()

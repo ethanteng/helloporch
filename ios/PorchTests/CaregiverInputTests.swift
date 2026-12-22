@@ -2779,6 +2779,29 @@ final class CallScreenLayoutTests: XCTestCase {
         XCTAssertLessThan(CallTranslation.besideTranslation, 1)
     }
 
+    @MainActor func testAnAddedPhoneStaysOnWhileThisPhoneRejoinsTheCall() throws {
+        let json = #"{"id":"c","from":"me","to":"bedside","mode":"video","kind":"call","state":"accepted","createdAt":1,"expiresAt":9007199254740991,"callerName":"Mom","phoneGuest":{"id":"g","label":"Bank","addedBy":"me"}}"#
+        let record = try JSONDecoder().decode(FamilyCallRecord.self, from: Data(json.utf8)), host = UIViewController(), room = Room()
+        let bank = HangupTestParticipant(room: room, identity: Participant.Identity(from: "phone-guest-g"))
+        bank._state.mutate { $0.kind = .sip; $0.attributes = ["sip.callStatus": "active"] }
+        var inRoom: [Participant] = [bank]
+        let guests = CallGuestControls(host: host, credential: FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "me.secret", role: .family),
+                                       callID: "c", room: { room }) { .init(call: record, canAddPhone: true, family: []) }
+        func says(_ text: String) -> Bool { guests.bar.arrangedSubviews.contains { ($0 as? UILabel)?.text == text && !$0.isHidden } }
+        guests.others = { _ in inRoom }
+        guests.refresh()
+        XCTAssertTrue(says("Bank is on the call"))
+        // LiveKit empties the room while it rejoins after a dropped connection.
+        room._state.mutate { $0.connectionState = .reconnecting }
+        inRoom = []
+        guests.refresh()
+        XCTAssertTrue(says("Bank is on the call"))
+        // Gone once the connection is back: it did hang up.
+        room._state.mutate { $0.connectionState = .connected }
+        guests.refresh()
+        XCTAssertTrue(says("Bank hung up."))
+    }
+
     @MainActor func testEndingACallClosesWhatTheCallScreenPresented() throws {
         // Such as the translation sheet, open when the other person hangs up.
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
