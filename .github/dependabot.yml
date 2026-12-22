@@ -44,7 +44,9 @@ updates:
       # Kotlin's minor versions are bigger steps, so they come on their own.
       kotlin:
         patterns: ['org.jetbrains.kotlin:*', 'org.jetbrains.kotlin.*']
+      # Without a pattern, this group would win over the one above.
       android:
+        patterns: ['*']
         update-types: [minor, patch]
     ignore:
       # Needs compileSdk 37.1. Remove this when android/app/build.gradle.kts moves up from 37.
