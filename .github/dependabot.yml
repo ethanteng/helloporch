@@ -60,6 +60,10 @@ updates:
     groups:
       ios:
         patterns: ['*']
+    ignore:
+      # LiveKit sets the exact version of these itself. After a LiveKit update, resolve packages in Xcode to match.
+      - dependency-name: github.com/livekit/livekit-ffi-xcframework
+      - dependency-name: github.com/livekit/webrtc-xcframework
 
   - package-ecosystem: github-actions
     directories: [/, /.github/actions/*]
