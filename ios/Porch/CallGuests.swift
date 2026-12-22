@@ -36,6 +36,10 @@ import PorchCore
     private var porchStates: [String: String] = [:]
     private var since = Date.distantPast
     private var watchTask: Task<Void, Never>?
+    /// From when this phone starts rejoining the call until a little while after it's back. An added phone's own
+    /// connection may have dropped too, so one that's missing isn't taken for gone until then.
+    private var settling = false
+    private let rejoinGrace = CallRejoinGrace()
     /// A phone that hasn't joined the room by the end of its ring time, say after a dial request timed out, is
     /// hung up here. The server keeps tracking it until then, so this also removes a leg that arrives late.
     private static let joinSeconds: TimeInterval = 75
@@ -60,6 +64,18 @@ import PorchCore
         refresh()
     }
 
+    /// This phone's connection dropped, and it's rejoining the call.
+    func rejoining() { settling = true; rejoinGrace.cancel() }
+
+    /// This phone is back in the call.
+    func rejoined(seconds: Double = 10) {
+        guard let room = room() else { return }
+        settling = true
+        rejoinGrace.schedule(for: room, seconds: seconds, currentRoom: self.room) { [weak self] in
+            self?.settling = false; self?.refresh()
+        }
+    }
+
     /// Call whenever the room's participants or the household's call change.
     func refresh() {
         // While LiveKit rejoins after a dropped connection the room looks empty, and an added phone would be taken for
@@ -74,7 +90,7 @@ import PorchCore
             if leg != nil { legSeen = true }
             if callStatus == "active" { answered = true }
             let neverJoined = !legSeen && Date().timeIntervalSince(since) >= Self.joinSeconds
-            if (legSeen && leg == nil) || callStatus == "hangup" || neverJoined { legEnded(guest) }
+            if callStatus == "hangup" || (!settling && ((legSeen && leg == nil) || neverJoined)) { legEnded(guest) }
         }
         let porch = updatePorch(call?.porchGuest)
         // Mom is the other end of this call, and her LiveKit identity is that member id. The household

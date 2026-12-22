@@ -2829,7 +2829,7 @@ final class CallScreenLayoutTests: XCTestCase {
         XCTAssertEqual(translation.voiceLevel(of: bedside), CallTranslation.underTranslator, "Fresh speaking messages still lower other voices")
     }
 
-    @MainActor func testAnAddedPhoneStaysOnWhileThisPhoneRejoinsTheCall() throws {
+    @MainActor func testAnAddedPhoneStaysOnWhileThisPhoneRejoinsTheCall() async throws {
         let json = #"{"id":"c","from":"me","to":"bedside","mode":"video","kind":"call","state":"accepted","createdAt":1,"expiresAt":9007199254740991,"callerName":"Mom","phoneGuest":{"id":"g","label":"Bank","addedBy":"me"}}"#
         let record = try JSONDecoder().decode(FamilyCallRecord.self, from: Data(json.utf8)), host = UIViewController(), room = Room()
         let bank = HangupTestParticipant(room: room, identity: Participant.Identity(from: "phone-guest-g"))
@@ -2842,13 +2842,27 @@ final class CallScreenLayoutTests: XCTestCase {
         guests.refresh()
         XCTAssertTrue(says("Bank is on the call"))
         // LiveKit empties the room while it rejoins after a dropped connection.
+        guests.rejoining()
         room._state.mutate { $0.connectionState = .reconnecting }
         inRoom = []
         guests.refresh()
         XCTAssertTrue(says("Bank is on the call"))
-        // Gone once the connection is back: it did hang up.
+        // Its own connection may have dropped too, so it gets a little while to come back.
         room._state.mutate { $0.connectionState = .connected }
         guests.refresh()
+        XCTAssertTrue(says("Bank is on the call"))
+        guests.rejoined(seconds: 0.2)
+        guests.refresh()
+        XCTAssertTrue(says("Bank is on the call"))
+        inRoom = [bank]
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertTrue(says("Bank is on the call"))
+        // Still missing after that: it did hang up.
+        inRoom = []
+        guests.rejoined(seconds: 0.2)
+        guests.refresh()
+        XCTAssertTrue(says("Bank is on the call"))
+        try await Task.sleep(nanoseconds: 500_000_000)
         XCTAssertTrue(says("Bank hung up."))
     }
 

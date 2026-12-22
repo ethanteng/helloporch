@@ -1455,7 +1455,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         guard mode == .full else { return }
         Task { @MainActor [weak self] in
             guard let self, room === self.room else { return }
-            self.rejoinGrace.cancel()
+            self.rejoinGrace.cancel(); self.guests?.rejoining()
         }
     }
 
@@ -1465,6 +1465,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
             if mode == .full {
                 self.translation?.reconnectCompleted(mode)
                 self.translation?.peopleChanged()
+                self.guests?.rejoined()
                 self.endIfNobodyComesBack()
             }
             self.refresh()

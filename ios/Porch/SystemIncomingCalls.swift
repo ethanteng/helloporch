@@ -769,9 +769,17 @@ final class SystemCallViewController: UIViewController, RoomDelegate {
     nonisolated func room(_ room: Room, participantDidConnect participant: RemoteParticipant) {
         Task { @MainActor [weak self] in self?.translation?.peopleChanged(); self?.refresh() }
     }
+    nonisolated func room(_ room: Room, didUpdateReconnectMode mode: ReconnectMode) {
+        guard mode == .full else { return }
+        Task { @MainActor [weak self] in
+            guard let self, room === self.observedRoom else { return }
+            self.guests?.rejoining()
+        }
+    }
     nonisolated func room(_ room: Room, didCompleteReconnectWithMode mode: ReconnectMode) {
         Task { @MainActor [weak self] in
             guard let self, room === self.observedRoom, room === SystemIncomingCalls.shared.room else { return }
+            if mode == .full { self.guests?.rejoined() }
             self.translation?.reconnectCompleted(mode)
             self.translation?.peopleChanged(); self.refresh()
         }
