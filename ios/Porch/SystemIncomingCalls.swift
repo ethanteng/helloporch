@@ -526,12 +526,26 @@ extension Notification.Name {
         }
     }
     nonisolated func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) {
-        // The bedside is never left on with only a phone a family caregiver added; the caregiver stays on with it.
+        // Rejoining after a dropped connection reports everyone as leaving, though the call goes on.
+        guard room.connectionState != .reconnecting else { return }
         Task { @MainActor in
-            let bedside = self.credential?.role == .bedside && self.call?.source == "porch"
-            // The translator isn't someone to stay on the call with.
-            if room === self.room && self.connected && !room.remoteParticipants.values.contains(where: { $0.kind != .agent && (!bedside || $0.kind != .sip) }) { self.finish(reason: .remoteEnded) }
-            else { self.changed() }
+            if self.isLeftAlone(in: room) { self.finish(reason: .remoteEnded) } else { self.changed() }
+        }
+    }
+    /// The bedside is never left on with only a phone a family caregiver added; the caregiver stays on with it.
+    private func isLeftAlone(in room: Room) -> Bool {
+        let bedside = credential?.role == .bedside && call?.source == "porch"
+        // The translator isn't someone to stay on the call with.
+        return room === self.room && connected && !room.remoteParticipants.values.contains { $0.kind != .agent && (!bedside || $0.kind != .sip) }
+    }
+    nonisolated func room(_ room: Room, didCompleteReconnectWithMode mode: ReconnectMode) {
+        guard mode == .full else { return }
+        Task { @MainActor in
+            self.changed()
+            // Whoever hung up meanwhile is never reported as leaving. The others' connection may have dropped too, so
+            // they get a little while to come back.
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            if room.connectionState != .reconnecting, self.isLeftAlone(in: room) { self.finish(reason: .remoteEnded) }
         }
     }
     nonisolated func room(_ room: Room, didDisconnectWithError error: LiveKitError?) {
@@ -725,6 +739,8 @@ final class SystemCallViewController: UIViewController, RoomDelegate {
     }
     /// The bedside says when someone leaves a call that goes on, such as Ethan leaving Mom and David talking.
     nonisolated func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) {
+        // Not while this device rejoins, which reports everyone as leaving.
+        guard room.connectionState != .reconnecting else { return }
         let name = participant.name, kind = participant.kind
         Task { @MainActor [weak self] in
             self?.translation?.peopleChanged()

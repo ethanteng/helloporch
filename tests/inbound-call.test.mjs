@@ -255,6 +255,18 @@ test('bedside media disconnect and room-finished events clear an accepted call',
   }
 });
 
+test('a bedside rejoining after a dropped connection keeps its call', async () => {
+  const f = fixture(), { bedside } = await f.setup(), event = f.call();
+  await f.webhook(event); const callID = f.house(bedside).call.id;
+  await f.json('acceptCall', { callID, available: true }, bedside.credential);
+  const left = { ...event, event: 'participant_left', participant: { identity: bedside.state.me.id, sid: 'PA_bedside', kind: 'STANDARD' } };
+  await f.webhook({ ...left, participant: { ...left.participant, disconnectReason: 'DUPLICATE_IDENTITY' } });
+  assert.equal((await f.poll(bedside)).state.call.state, 'accepted');
+  assert.ok(!f.ended.includes(event.room.name));
+  await f.webhook({ ...left, participant: { ...left.participant, disconnectReason: 'CLIENT_INITIATED' } });
+  assert.equal((await f.poll(bedside)).state.call.state, 'ended');
+});
+
 test('a delayed hangup for a previous room cannot end a newer call', async () => {
   const f = fixture(), { bedside } = await f.setup(), first = f.call();
   await f.webhook(first); await f.json('endCall', { callID: f.house(bedside).call.id }, bedside.credential);

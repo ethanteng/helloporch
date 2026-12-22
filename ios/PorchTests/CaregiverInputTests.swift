@@ -2536,6 +2536,25 @@ final class PhoneFallbackHangupTests: XCTestCase {
         }
     }
 
+    @MainActor func testRejoiningAfterADroppedConnectionKeepsTheCall() async throws {
+        let screen = try fixture(), room = screen.room, phone = participant(in: room)
+        room._state.mutate { $0.connectionState = .reconnecting }
+        try deliverAndReset(phone) { screen.handleParticipantDisconnect(phone, in: room) }
+        await drainCallbacks()
+        XCTAssertFalse(screen.isEnding, "LiveKit reports everyone as leaving while it rejoins")
+    }
+
+    @MainActor func testRejoiningACallTheyHungUpOnEndsIt() async throws {
+        let screen = try fixture(), room = screen.room
+        screen.rejoinGraceSeconds = 0
+        screen.room(room, didCompleteReconnectWithMode: .quick)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertFalse(screen.isEnding, "A resumed connection never lost track of anyone")
+        screen.room(room, didCompleteReconnectWithMode: .full)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(screen.isEnding)
+    }
+
     @MainActor func testStaleRoomsAndOtherParticipantsCannotEndFallback() async throws {
         let screen = try fixture(), room = screen.room, previousRoom = Room()
         let oldPhone = participant(in: previousRoom)
