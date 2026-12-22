@@ -97,11 +97,15 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
         // The screen can open after the translator joined, such as a call answered from the lock screen. Its first
         // message isn't sent again, so the room says it's here. An explicit stop stands until that agent has left,
         // or the next one subscribes: otherwise the next speaker event paints "Translation on" again.
-        if (!translatorPresent()) {
-            if (translatorOn || turnedOff) ended()
-            translatorOn = false
-            turnedOff = false
-        } else if (!turnedOff) translatorOn = true
+        when (translatorPresent()) {
+            null -> {}
+            false -> {
+                if (translatorOn || turnedOff) ended()
+                translatorOn = false
+                turnedOff = false
+            }
+            true -> if (!turnedOff) translatorOn = true
+        }
     }
 
     /** Data on the call. Only the translator's messages are used, so no one on the call can put words on the bedside. */
@@ -130,11 +134,18 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
 
     /** Someone left. When it's the translator, captions go and voices return to normal. */
     fun peopleChanged() {
-        if (!translatorPresent() && (translatorOn || turnedOff)) {
+        if (translatorPresent() == false && (translatorOn || turnedOff)) {
             translatorOn = false
             turnedOff = false
             ended()
         }
+    }
+
+    /** This device is back in the room after its connection dropped. The translator may have finished speaking, or left,
+     * meanwhile, and neither is said again. */
+    fun rejoined() {
+        translatorSpeaking = false
+        peopleChanged()
     }
 
     /** Translate starts translating in the language last chosen on this call, or the bedside's own; Translating stops it. */
@@ -197,7 +208,9 @@ class CallTranslation(private val app: PorchApplication, private val session: Fa
         captionJob?.cancel(); caption = null
     }
 
-    private fun translatorPresent() = room().remoteParticipants.values.any { it.kind == Participant.Kind.AGENT }
+    /** Null while room membership is uncertain, including while this device rejoins. */
+    private fun translatorPresent(): Boolean? =
+        room().connectedParticipants()?.any { it.kind == Participant.Kind.AGENT }
 
     /** How loud someone on the call plays while translation is on, so the translation stands out, as on iOS: under the
      * translator's voice, everyone. On family phones, the bedside's own voice stays lower in between too, since its

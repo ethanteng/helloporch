@@ -61,11 +61,12 @@ class PhoneGuestLeg(private val startedAt: Double, private val joinSeconds: Doub
     var answered = false
         private set
 
-    /** One look at the room at `now` (seconds): whether the leg is in it, and its `sip.callStatus`. True once it's over. */
-    fun observe(present: Boolean, callStatus: String?, now: Double): Boolean {
+    /** One look at the room at `now` (seconds). Absence is inconclusive while the other participants rejoin. */
+    fun observe(present: Boolean, callStatus: String?, now: Double, rejoining: Boolean = false): Boolean {
         if (present) seen = true
         if (callStatus == "active") answered = true
-        return (seen && !present) || callStatus == "hangup" || (!seen && now - startedAt >= joinSeconds)
+        if (callStatus == "hangup") return true
+        return !rejoining && ((seen && !present) || (!seen && now - startedAt >= joinSeconds))
     }
 
     companion object {

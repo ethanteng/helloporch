@@ -29,7 +29,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * only this phone sees its number. Anyone in the family on the call can add one of each at a time. Main thread only.
  */
 class CallGuests(private val app: PorchApplication, private val session: FamilyCallSession, private val scope: CoroutineScope,
-    private val room: () -> Room) {
+    private val rejoining: () -> Boolean, private val room: () -> Room) {
     private val callID = session.call.id
     private val myID = session.credential.deviceID
     private val bedsideID = CallGuestRules.bedsideID(session.call, myID)
@@ -95,7 +95,10 @@ class CallGuests(private val app: PorchApplication, private val session: FamilyC
     }
 
     /** Whenever the room's people or the household's call change. */
-    fun refresh(peers: List<Participant> = this.peers) {
+    fun refresh() {
+        // Check-ins and the dial timeout also call this directly. Always read a fresh connected room before deciding
+        // a phone leg is absent, and keep the last valid peers for a hang-up request that fails during reconnection.
+        val peers = room().connectedParticipants()?.filter { it.kind != Participant.Kind.AGENT } ?: return
         this.peers = peers
         val state = app.coordinator.state(session.credential)
         val call = state?.call?.takeIf { it.id == callID }
@@ -104,7 +107,7 @@ class CallGuests(private val app: PorchApplication, private val session: FamilyC
         phone?.let { added ->
             val leg = leg ?: return@let
             val present = peers.firstOrNull { it.identity?.value == added.identity }
-            if (!leg.observe(present != null, present?.attributes?.get("sip.callStatus"), now())) phoneAnswered = leg.answered
+            if (!leg.observe(present != null, present?.attributes?.get("sip.callStatus"), now(), rejoining = rejoining())) phoneAnswered = leg.answered
             else if (hangingUpID == added.id) { end(added); showPhone("You hung up ${added.label}.") }
             else legEnded(added, leg.answered)
         }

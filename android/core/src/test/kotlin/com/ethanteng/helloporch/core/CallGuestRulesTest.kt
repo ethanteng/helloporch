@@ -62,6 +62,27 @@ class CallGuestRulesTest {
         assertTrue(neverJoined.observe(present = false, callStatus = null, now = 75.0))
     }
 
+    @Test fun aPhoneGuestCanReturnAfterARejoinWithoutBeingHungUp() {
+        val leg = PhoneGuestLeg(startedAt = 0.0)
+        assertFalse(leg.observe(present = true, callStatus = "active", now = 5.0))
+        assertFalse(leg.observe(present = false, callStatus = null, now = 20.0, rejoining = true))
+        assertTrue(leg.answered)
+        assertFalse(leg.observe(present = true, callStatus = "active", now = 25.0, rejoining = true))
+        assertTrue(leg.observe(present = false, callStatus = null, now = 40.0))
+    }
+
+    @Test fun anAbsentPhoneGuestIsReconciledOnceTheRoomHasSettled() {
+        val neverJoined = PhoneGuestLeg(startedAt = 0.0)
+        assertFalse(neverJoined.observe(present = false, callStatus = null, now = 75.0, rejoining = true))
+        assertTrue(neverJoined.observe(present = false, callStatus = null, now = 85.0))
+
+        val answered = PhoneGuestLeg(startedAt = 0.0)
+        assertFalse(answered.observe(present = true, callStatus = "active", now = 5.0))
+        assertFalse(answered.observe(present = false, callStatus = null, now = 20.0, rejoining = true))
+        assertTrue(answered.observe(present = false, callStatus = null, now = 30.0))
+        assertTrue(answered.observe(present = true, callStatus = "hangup", now = 25.0, rejoining = true))
+    }
+
     @Test fun eachChangeHasItsWord() {
         fun guest(state: String) = FamilyPorchGuest("g", "david", "David", state)
         assertEquals("David joined the call.", CallGuestRules.notice(guest("joined")))
