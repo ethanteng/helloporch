@@ -9,6 +9,27 @@ extension Notification.Name {
     static let porchSystemCallChanged = Notification.Name("porch.systemCall.changed")
 }
 
+/// Gives the other participants time to return after a full reconnect, only in the room that rejoined.
+@MainActor final class CallRejoinGrace {
+    private var task: Task<Void, Never>?
+
+    func schedule(for room: Room, seconds: Double = 10, currentRoom: @escaping () -> Room?, onExpiry: @escaping () -> Void) {
+        cancel()
+        task = Task {
+            do { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) } catch { return }
+            guard !Task.isCancelled, room === currentRoom(), room.connectionState != .reconnecting else { return }
+            onExpiry()
+        }
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+    }
+
+    deinit { task?.cancel() }
+}
+
 /// Owns ordinary incoming calls independently of scenes and view controllers.
 /// PushKit must report to CallKit immediately, before any network request.
 @MainActor final class SystemIncomingCalls: NSObject, @preconcurrency PKPushRegistryDelegate, @preconcurrency CXProviderDelegate, RoomDelegate {
@@ -21,6 +42,7 @@ extension Notification.Name {
     private var pollTask: Task<Void, Never>?
     private var connectionTask: Task<Void, Never>?
     private var mediaTask: Task<Void, Never>?
+    private let rejoinGrace = CallRejoinGrace()
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var credential: FamilyCredential?
     private var uuid: UUID?
@@ -480,7 +502,7 @@ extension Notification.Name {
             backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "End incoming Porch call") { [weak self] in self?.endBackgroundTask() }
         }
         if let reason { provider.reportCall(with: id, endedAt: Date(), reason: reason) }
-        pollTask?.cancel(); connectionTask?.cancel(); mediaTask?.cancel()
+        pollTask?.cancel(); connectionTask?.cancel(); mediaTask?.cancel(); rejoinGrace.cancel()
         let connection = connectionTask, media = mediaTask, room = room, profile = credential
         recentIDs.append(id); recentIDs = Array(recentIDs.suffix(32))
         // A phone call forwarded here while the bedside is away has no Porch caller whose timer gives up on it. Once its
@@ -538,14 +560,24 @@ extension Notification.Name {
         // The translator isn't someone to stay on the call with.
         return room === self.room && connected && !room.remoteParticipants.values.contains { $0.kind != .agent && (!bedside || $0.kind != .sip) }
     }
+    nonisolated func room(_ room: Room, didUpdateReconnectMode mode: ReconnectMode) {
+        guard mode == .full else { return }
+        Task { @MainActor in
+            guard room === self.room else { return }
+            self.rejoinGrace.cancel()
+        }
+    }
     nonisolated func room(_ room: Room, didCompleteReconnectWithMode mode: ReconnectMode) {
         guard mode == .full else { return }
         Task { @MainActor in
+            guard room === self.room, !self.ending else { return }
             self.changed()
             // Whoever hung up meanwhile is never reported as leaving. The others' connection may have dropped too, so
             // they get a little while to come back.
-            try? await Task.sleep(nanoseconds: 10_000_000_000)
-            if room.connectionState != .reconnecting, self.isLeftAlone(in: room) { self.finish(reason: .remoteEnded) }
+            self.rejoinGrace.schedule(for: room, currentRoom: { [weak self] in self?.room }) { [weak self] in
+                guard let self, !self.ending, self.isLeftAlone(in: room) else { return }
+                self.finish(reason: .remoteEnded)
+            }
         }
     }
     nonisolated func room(_ room: Room, didDisconnectWithError error: LiveKitError?) {

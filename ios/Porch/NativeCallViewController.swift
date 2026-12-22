@@ -632,7 +632,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
     private var leftNotice: String?
     private var leftNoticeTask: Task<Void, Never>?
     /// Ends the call if nobody is back a little while after this device rejoined it.
-    private var rejoinTask: Task<Void, Never>?
+    private let rejoinGrace = CallRejoinGrace()
     /// How long the others get to come back, as their connection may have dropped too.
     var rejoinGraceSeconds: Double = 10
     /// Once the call is connected, the status's first line counts how long ago it was answered: "Video call · 4:12".
@@ -1273,7 +1273,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         fallbackTask?.cancel()
         waitTask?.cancel()
         inactivityTask?.cancel()
-        rejoinTask?.cancel()
+        rejoinGrace.cancel()
         clockTask?.cancel()
         controlTask?.cancel()
         setControlsEnabled(false)
@@ -1389,10 +1389,8 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
 
     /// Whoever hung up while this device was rejoining is never reported as leaving.
     private func endIfNobodyComesBack() {
-        rejoinTask?.cancel()
-        rejoinTask = Task { [weak self, seconds = rejoinGraceSeconds] in
-            do { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) } catch { return }
-            guard let self, !self.isEnding, !self.hasFailed, !self.isSwitchingToPhone, self.room.connectionState != .reconnecting else { return }
+        rejoinGrace.schedule(for: room, seconds: rejoinGraceSeconds, currentRoom: { [weak self] in self?.room }) { [weak self] in
+            guard let self, !self.isEnding, !self.hasFailed, !self.isSwitchingToPhone else { return }
             if self.isPhoneCall {
                 if !self.people.contains(where: { $0.identity?.stringValue == "phone" }) { self.finishPhoneCall() }
             } else if self.hasConnectedPeer, !self.hasSomeoneToStayWith {
@@ -1453,9 +1451,17 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         }
     }
 
-    nonisolated func room(_ room: Room, didCompleteReconnectWithMode mode: ReconnectMode) {
+    nonisolated func room(_ room: Room, didUpdateReconnectMode mode: ReconnectMode) {
+        guard mode == .full else { return }
         Task { @MainActor [weak self] in
             guard let self, room === self.room else { return }
+            self.rejoinGrace.cancel()
+        }
+    }
+
+    nonisolated func room(_ room: Room, didCompleteReconnectWithMode mode: ReconnectMode) {
+        Task { @MainActor [weak self] in
+            guard let self, room === self.room, !self.isEnding, !self.hasFailed else { return }
             if mode == .full { self.translation?.peopleChanged(); self.endIfNobodyComesBack() }
             self.refresh()
         }
@@ -1556,6 +1562,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         // Disconnect releases camera/mic before joining a separate voice room.
         // Late Porch joins cannot connect to the phone conversation.
         let porchRoom = room
+        rejoinGrace.cancel()
         room = Room()
         room.add(delegate: self)
         await porchRoom.disconnect()

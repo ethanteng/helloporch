@@ -2555,6 +2555,31 @@ final class PhoneFallbackHangupTests: XCTestCase {
         XCTAssertTrue(screen.isEnding)
     }
 
+    @MainActor func testLatestReconnectGetsItsOwnGracePeriod() async throws {
+        let room = Room(), grace = CallRejoinGrace()
+        var expired: [Int] = []
+        grace.schedule(for: room, seconds: 0, currentRoom: { room }) { expired.append(1) }
+        grace.schedule(for: room, seconds: 0.2, currentRoom: { room }) { expired.append(2) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(expired.isEmpty, "The previous reconnect must not end the call")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(expired, [2])
+    }
+
+    @MainActor func testGraceCannotEndAnotherRoomOrAnEndedCall() async throws {
+        let porchRoom = Room(), phoneRoom = Room(), grace = CallRejoinGrace()
+        var currentRoom = porchRoom
+        var expired = false
+        grace.schedule(for: porchRoom, seconds: 0, currentRoom: { currentRoom }) { expired = true }
+        currentRoom = phoneRoom
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertFalse(expired, "The old Porch timer must not end the phone fallback")
+        grace.schedule(for: phoneRoom, seconds: 0, currentRoom: { currentRoom }) { expired = true }
+        grace.cancel()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertFalse(expired, "The grace period is cancelled when its call ends")
+    }
+
     @MainActor func testStaleRoomsAndOtherParticipantsCannotEndFallback() async throws {
         let screen = try fixture(), room = screen.room, previousRoom = Room()
         let oldPhone = participant(in: previousRoom)
