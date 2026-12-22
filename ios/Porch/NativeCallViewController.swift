@@ -631,6 +631,10 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
     /// Someone who left while the call went on, such as Ethan leaving Mom and David talking.
     private var leftNotice: String?
     private var leftNoticeTask: Task<Void, Never>?
+    /// Ends the call if nobody is back a little while after this device rejoined it.
+    private let rejoinGrace = CallRejoinGrace()
+    /// How long the others get to come back, as their connection may have dropped too.
+    var rejoinGraceSeconds: Double = 10
     /// Once the call is connected, the status's first line counts how long ago it was answered: "Video call · 4:12".
     private var connectedCall: ConnectedCall?
     /// That line as last shown. The count moves it on only while nothing else, such as Reconnecting…, has taken its place.
@@ -967,7 +971,8 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         keypadHint.isHidden = keypadHint.text == nil
     }
     private func refresh(source: Room? = nil) {
-        guard !isEnding, !hasFailed, source == nil || source === room else { return }
+        // While LiveKit rejoins, the room looks empty. The screen keeps saying Reconnecting… until it's back.
+        guard !isEnding, !hasFailed, source == nil || source === room, room.connectionState != .reconnecting else { return }
         defer { checkInactivity() }
         updateKeypadHint()
         guests?.refresh()
@@ -1268,6 +1273,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         fallbackTask?.cancel()
         waitTask?.cancel()
         inactivityTask?.cancel()
+        rejoinGrace.cancel()
         clockTask?.cancel()
         controlTask?.cancel()
         setControlsEnabled(false)
@@ -1353,6 +1359,8 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
     }
 
     nonisolated func handleParticipantDisconnect(_ participant: Participant, in room: Room) {
+        // Rejoining after a dropped connection reports everyone as leaving, though the call goes on.
+        guard room.connectionState != .reconnecting else { return }
         // LiveKit resets participant state after this callback returns.
         let identity = participant.identity?.stringValue, name = participant.name, kind = participant.kind
         Task { @MainActor [weak self] in
@@ -1362,16 +1370,31 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
                 return
             }
             guard !self.isSwitchingToPhone, !self.isPhoneCall else { return }
-            // The bedside is never left on with only a phone a family caregiver added, such as a bank.
-            // The caregiver stays on with it when the bedside leaves.
-            let bedside = self.familySession?.credential.role == .bedside && self.familySession?.call.source == "porch"
+            let bedside = self.isBedsidePorchCall
             self.translation?.peopleChanged()
-            // The translator isn't someone to stay on the call with.
-            if self.hasConnectedPeer, !self.people.contains(where: { !bedside || $0.kind != .sip }) {
+            if self.hasConnectedPeer, !self.hasSomeoneToStayWith {
                 self.finish(message: self.returning("Call ended."))
             } else {
                 if bedside, self.hasConnectedPeer, kind != .sip, kind != .agent, let name, !name.isEmpty { self.noteLeft(name) }
                 self.refresh()
+            }
+        }
+    }
+
+    private var isBedsidePorchCall: Bool { familySession?.credential.role == .bedside && familySession?.call.source == "porch" }
+
+    /// The bedside is never left on with only a phone a family caregiver added, such as a bank. The caregiver stays on
+    /// with it when the bedside leaves. The translator isn't someone to stay on the call with.
+    private var hasSomeoneToStayWith: Bool { people.contains { !isBedsidePorchCall || $0.kind != .sip } }
+
+    /// Whoever hung up while this device was rejoining is never reported as leaving.
+    private func endIfNobodyComesBack() {
+        rejoinGrace.schedule(for: room, seconds: rejoinGraceSeconds, currentRoom: { [weak self] in self?.room }) { [weak self] in
+            guard let self, !self.isEnding, !self.hasFailed, !self.isSwitchingToPhone else { return }
+            if self.isPhoneCall {
+                if !self.people.contains(where: { $0.identity?.stringValue == "phone" }) { self.finishPhoneCall() }
+            } else if self.hasConnectedPeer, !self.hasSomeoneToStayWith {
+                self.finish(message: self.returning("Call ended."))
             }
         }
     }
@@ -1428,8 +1451,25 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         }
     }
 
+    nonisolated func room(_ room: Room, didUpdateReconnectMode mode: ReconnectMode) {
+        guard mode == .full else { return }
+        Task { @MainActor [weak self] in
+            guard let self, room === self.room else { return }
+            self.rejoinGrace.cancel(); self.guests?.rejoining()
+        }
+    }
+
     nonisolated func room(_ room: Room, didCompleteReconnectWithMode mode: ReconnectMode) {
-        Task { @MainActor [weak self] in self?.refresh(source: room) }
+        Task { @MainActor [weak self] in
+            guard let self, room === self.room, !self.isEnding, !self.hasFailed else { return }
+            if mode == .full {
+                self.translation?.reconnectCompleted(mode)
+                self.translation?.peopleChanged()
+                self.guests?.rejoined()
+                self.endIfNobodyComesBack()
+            }
+            self.refresh()
+        }
     }
 
     nonisolated func room(_ room: Room, participant: Participant, didUpdateAttributes attributes: [String: String]) {
@@ -1527,6 +1567,7 @@ final class NativeCallViewController: UIViewController, RoomDelegate {
         // Disconnect releases camera/mic before joining a separate voice room.
         // Late Porch joins cannot connect to the phone conversation.
         let porchRoom = room
+        rejoinGrace.cancel()
         room = Room()
         room.add(delegate: self)
         await porchRoom.disconnect()

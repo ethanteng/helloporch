@@ -9,6 +9,27 @@ extension Notification.Name {
     static let porchSystemCallChanged = Notification.Name("porch.systemCall.changed")
 }
 
+/// Gives the other participants time to return after a full reconnect, only in the room that rejoined.
+@MainActor final class CallRejoinGrace {
+    private var task: Task<Void, Never>?
+
+    func schedule(for room: Room, seconds: Double = 10, currentRoom: @escaping () -> Room?, onExpiry: @escaping () -> Void) {
+        cancel()
+        task = Task {
+            do { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) } catch { return }
+            guard !Task.isCancelled, room === currentRoom(), room.connectionState != .reconnecting else { return }
+            onExpiry()
+        }
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+    }
+
+    deinit { task?.cancel() }
+}
+
 /// Owns ordinary incoming calls independently of scenes and view controllers.
 /// PushKit must report to CallKit immediately, before any network request.
 @MainActor final class SystemIncomingCalls: NSObject, @preconcurrency PKPushRegistryDelegate, @preconcurrency CXProviderDelegate, RoomDelegate {
@@ -21,6 +42,7 @@ extension Notification.Name {
     private var pollTask: Task<Void, Never>?
     private var connectionTask: Task<Void, Never>?
     private var mediaTask: Task<Void, Never>?
+    private let rejoinGrace = CallRejoinGrace()
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var credential: FamilyCredential?
     private var uuid: UUID?
@@ -480,7 +502,7 @@ extension Notification.Name {
             backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "End incoming Porch call") { [weak self] in self?.endBackgroundTask() }
         }
         if let reason { provider.reportCall(with: id, endedAt: Date(), reason: reason) }
-        pollTask?.cancel(); connectionTask?.cancel(); mediaTask?.cancel()
+        pollTask?.cancel(); connectionTask?.cancel(); mediaTask?.cancel(); rejoinGrace.cancel()
         let connection = connectionTask, media = mediaTask, room = room, profile = credential
         recentIDs.append(id); recentIDs = Array(recentIDs.suffix(32))
         // A phone call forwarded here while the bedside is away has no Porch caller whose timer gives up on it. Once its
@@ -526,12 +548,36 @@ extension Notification.Name {
         }
     }
     nonisolated func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) {
-        // The bedside is never left on with only a phone a family caregiver added; the caregiver stays on with it.
+        // Rejoining after a dropped connection reports everyone as leaving, though the call goes on.
+        guard room.connectionState != .reconnecting else { return }
         Task { @MainActor in
-            let bedside = self.credential?.role == .bedside && self.call?.source == "porch"
-            // The translator isn't someone to stay on the call with.
-            if room === self.room && self.connected && !room.remoteParticipants.values.contains(where: { $0.kind != .agent && (!bedside || $0.kind != .sip) }) { self.finish(reason: .remoteEnded) }
-            else { self.changed() }
+            if self.isLeftAlone(in: room) { self.finish(reason: .remoteEnded) } else { self.changed() }
+        }
+    }
+    /// The bedside is never left on with only a phone a family caregiver added; the caregiver stays on with it.
+    private func isLeftAlone(in room: Room) -> Bool {
+        let bedside = credential?.role == .bedside && call?.source == "porch"
+        // The translator isn't someone to stay on the call with.
+        return room === self.room && connected && !room.remoteParticipants.values.contains { $0.kind != .agent && (!bedside || $0.kind != .sip) }
+    }
+    nonisolated func room(_ room: Room, didUpdateReconnectMode mode: ReconnectMode) {
+        guard mode == .full else { return }
+        Task { @MainActor in
+            guard room === self.room else { return }
+            self.rejoinGrace.cancel()
+        }
+    }
+    nonisolated func room(_ room: Room, didCompleteReconnectWithMode mode: ReconnectMode) {
+        guard mode == .full else { return }
+        Task { @MainActor in
+            guard room === self.room, !self.ending else { return }
+            self.changed()
+            // Whoever hung up meanwhile is never reported as leaving. The others' connection may have dropped too, so
+            // they get a little while to come back.
+            self.rejoinGrace.schedule(for: room, currentRoom: { [weak self] in self?.room }) { [weak self] in
+                guard let self, !self.ending, self.isLeftAlone(in: room) else { return }
+                self.finish(reason: .remoteEnded)
+            }
         }
     }
     nonisolated func room(_ room: Room, didDisconnectWithError error: LiveKitError?) {
@@ -723,8 +769,25 @@ final class SystemCallViewController: UIViewController, RoomDelegate {
     nonisolated func room(_ room: Room, participantDidConnect participant: RemoteParticipant) {
         Task { @MainActor [weak self] in self?.translation?.peopleChanged(); self?.refresh() }
     }
+    nonisolated func room(_ room: Room, didUpdateReconnectMode mode: ReconnectMode) {
+        guard mode == .full else { return }
+        Task { @MainActor [weak self] in
+            guard let self, room === self.observedRoom else { return }
+            self.guests?.rejoining()
+        }
+    }
+    nonisolated func room(_ room: Room, didCompleteReconnectWithMode mode: ReconnectMode) {
+        Task { @MainActor [weak self] in
+            guard let self, room === self.observedRoom, room === SystemIncomingCalls.shared.room else { return }
+            if mode == .full { self.guests?.rejoined() }
+            self.translation?.reconnectCompleted(mode)
+            self.translation?.peopleChanged(); self.refresh()
+        }
+    }
     /// The bedside says when someone leaves a call that goes on, such as Ethan leaving Mom and David talking.
     nonisolated func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) {
+        // Not while this device rejoins, which reports everyone as leaving.
+        guard room.connectionState != .reconnecting else { return }
         let name = participant.name, kind = participant.kind
         Task { @MainActor [weak self] in
             self?.translation?.peopleChanged()

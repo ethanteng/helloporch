@@ -442,9 +442,9 @@ limitations under the License.</string>
 			<key>License</key>
 			<string>Apache-2.0</string>
 			<key>Package</key>
-			<string>client-sdk-swift@2.20.1</string>
+			<string>client-sdk-swift@2.21.0</string>
 			<key>Title</key>
-			<string>LiveKit Swift SDK 2.20.1</string>
+			<string>LiveKit Swift SDK 2.21.0</string>
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 		</dict>
@@ -474,9 +474,9 @@ SOFTWARE.</string>
 			<key>License</key>
 			<string>MIT</string>
 			<key>Package</key>
-			<string>webrtc-xcframework@150.7871.8</string>
+			<string>webrtc-xcframework@150.7871.10</string>
 			<key>Title</key>
-			<string>LiveKit WebRTC 150.7871.8</string>
+			<string>LiveKit WebRTC 150.7871.10</string>
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 		</dict>

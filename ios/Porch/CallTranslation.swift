@@ -183,7 +183,7 @@ import PorchCore
     // MARK: Room events
 
     /// Data on the call. Only the translator's messages are used, so no one on the call can put words on the bedside.
-    func receive(_ data: Data, topic: String, from participant: RemoteParticipant?) {
+    func receive(_ data: Data, topic: String, from participant: Participant?) {
         guard topic == CallTranslationMessage.topic, participant?.kind == .agent, let message = CallTranslationMessage.decode(data) else { return }
         switch message {
         case .state(let on, _):
@@ -209,8 +209,16 @@ import PorchCore
         refresh()
     }
 
+    /// A full reconnect replaces the data channel. The speaking-ended message from the old channel may be lost.
+    /// Keep translation enabled, but restore the usual voice levels until the translator sends fresh speaking state.
+    func reconnectCompleted(_ mode: ReconnectMode) {
+        if mode == .full { translatorSpeaking = false }
+    }
+
     /// Someone joined or left. When the translator leaves, captions go and voices return to normal.
     func peopleChanged() {
+        // While LiveKit rejoins after a dropped connection the room looks empty, though the translator is still there.
+        guard room()?.connectionState != .reconnecting else { return }
         let present = room()?.remoteParticipants.values.contains { $0.kind == .agent } == true
         if translatorOn && !present { translatorOn = false; ended() }
         refresh()
@@ -228,7 +236,7 @@ import PorchCore
     /// already in the bedside's language isn't said again, so their own voice is all it hears.
     static let underTranslator = 0.15
     static let besideTranslation = 0.5
-    private func voiceLevel(of participant: RemoteParticipant) -> Double {
+    func voiceLevel(of participant: Participant) -> Double {
         guard translatorOn else { return 1 }
         if translatorSpeaking { return Self.underTranslator }
         return bedsideID != nil && participant.identity?.stringValue == bedsideID ? Self.besideTranslation : 1

@@ -344,7 +344,7 @@ D00000000000000000000002 = { "isa" = "PBXResourcesBuildPhase"; "buildActionMask"
 			repositoryURL = "https://github.com/livekit/client-sdk-swift.git";
 			requirement = {
 				kind = exactVersion;
-				version = 2.20.1;
+				version = 2.21.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

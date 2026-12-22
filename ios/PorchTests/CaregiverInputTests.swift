@@ -2536,6 +2536,50 @@ final class PhoneFallbackHangupTests: XCTestCase {
         }
     }
 
+    @MainActor func testRejoiningAfterADroppedConnectionKeepsTheCall() async throws {
+        let screen = try fixture(), room = screen.room, phone = participant(in: room)
+        room._state.mutate { $0.connectionState = .reconnecting }
+        try deliverAndReset(phone) { screen.handleParticipantDisconnect(phone, in: room) }
+        await drainCallbacks()
+        XCTAssertFalse(screen.isEnding, "LiveKit reports everyone as leaving while it rejoins")
+    }
+
+    @MainActor func testRejoiningACallTheyHungUpOnEndsIt() async throws {
+        let screen = try fixture(), room = screen.room
+        screen.rejoinGraceSeconds = 0
+        screen.room(room, didCompleteReconnectWithMode: .quick)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertFalse(screen.isEnding, "A resumed connection never lost track of anyone")
+        screen.room(room, didCompleteReconnectWithMode: .full)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(screen.isEnding)
+    }
+
+    @MainActor func testLatestReconnectGetsItsOwnGracePeriod() async throws {
+        let room = Room(), grace = CallRejoinGrace()
+        var expired: [Int] = []
+        grace.schedule(for: room, seconds: 0, currentRoom: { room }) { expired.append(1) }
+        grace.schedule(for: room, seconds: 0.2, currentRoom: { room }) { expired.append(2) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(expired.isEmpty, "The previous reconnect must not end the call")
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(expired, [2])
+    }
+
+    @MainActor func testGraceCannotEndAnotherRoomOrAnEndedCall() async throws {
+        let porchRoom = Room(), phoneRoom = Room(), grace = CallRejoinGrace()
+        var currentRoom = porchRoom
+        var expired = false
+        grace.schedule(for: porchRoom, seconds: 0, currentRoom: { currentRoom }) { expired = true }
+        currentRoom = phoneRoom
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertFalse(expired, "The old Porch timer must not end the phone fallback")
+        grace.schedule(for: phoneRoom, seconds: 0, currentRoom: { currentRoom }) { expired = true }
+        grace.cancel()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertFalse(expired, "The grace period is cancelled when its call ends")
+    }
+
     @MainActor func testStaleRoomsAndOtherParticipantsCannotEndFallback() async throws {
         let screen = try fixture(), room = screen.room, previousRoom = Room()
         let oldPhone = participant(in: previousRoom)
@@ -2758,6 +2802,68 @@ final class CallScreenLayoutTests: XCTestCase {
         // Under the translator's voice the other voices are much quieter than beside it.
         XCTAssertLessThan(CallTranslation.underTranslator, CallTranslation.besideTranslation)
         XCTAssertLessThan(CallTranslation.besideTranslation, 1)
+    }
+
+    @MainActor func testFullReconnectRestoresVoiceLevelsWithoutStoppingTranslation() throws {
+        let room = Room()
+        let agent = HangupTestParticipant(room: room, identity: Participant.Identity(from: "translator"))
+        agent._state.mutate { $0.kind = .agent }
+        let bedside = HangupTestParticipant(room: room, identity: Participant.Identity(from: "bedside"))
+        let json = #"{"id":"c","from":"me","to":"bedside","mode":"video","kind":"call","state":"accepted","createdAt":1,"expiresAt":9007199254740991,"callerName":"Mom","translationAvailable":true,"translation":{"on":true,"language":"zh-Hant","by":"me","at":1}}"#
+        let record = try JSONDecoder().decode(FamilyCallRecord.self, from: Data(json.utf8))
+        let translation = CallTranslation(bedside: false, credential: FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "me.secret", role: .family),
+                                          callID: "c", peerName: "Mom", room: { room }, call: { record })
+        translation.receive(Data(#"{"type":"state","on":true,"language":"zh-Hant"}"#.utf8), topic: CallTranslationMessage.topic, from: agent)
+        func speaking() {
+            translation.receive(Data(#"{"type":"speaking","on":true}"#.utf8), topic: CallTranslationMessage.topic, from: agent)
+        }
+        speaking()
+        XCTAssertEqual(translation.voiceLevel(of: bedside), CallTranslation.underTranslator)
+        translation.reconnectCompleted(.quick)
+        XCTAssertEqual(translation.voiceLevel(of: bedside), CallTranslation.underTranslator)
+        translation.reconnectCompleted(.full)
+        XCTAssertTrue(translation.isOn)
+        XCTAssertTrue(translation.canChangeLanguage)
+        XCTAssertEqual(translation.voiceLevel(of: bedside), CallTranslation.besideTranslation)
+        speaking()
+        XCTAssertEqual(translation.voiceLevel(of: bedside), CallTranslation.underTranslator, "Fresh speaking messages still lower other voices")
+    }
+
+    @MainActor func testAnAddedPhoneStaysOnWhileThisPhoneRejoinsTheCall() async throws {
+        let json = #"{"id":"c","from":"me","to":"bedside","mode":"video","kind":"call","state":"accepted","createdAt":1,"expiresAt":9007199254740991,"callerName":"Mom","phoneGuest":{"id":"g","label":"Bank","addedBy":"me"}}"#
+        let record = try JSONDecoder().decode(FamilyCallRecord.self, from: Data(json.utf8)), host = UIViewController(), room = Room()
+        let bank = HangupTestParticipant(room: room, identity: Participant.Identity(from: "phone-guest-g"))
+        bank._state.mutate { $0.kind = .sip; $0.attributes = ["sip.callStatus": "active"] }
+        var inRoom: [Participant] = [bank]
+        let guests = CallGuestControls(host: host, credential: FamilyCredential(origin: URL(string: "https://example.invalid")!, credential: "me.secret", role: .family),
+                                       callID: "c", room: { room }) { .init(call: record, canAddPhone: true, family: []) }
+        func says(_ text: String) -> Bool { guests.bar.arrangedSubviews.contains { ($0 as? UILabel)?.text == text && !$0.isHidden } }
+        guests.others = { _ in inRoom }
+        guests.refresh()
+        XCTAssertTrue(says("Bank is on the call"))
+        // LiveKit empties the room while it rejoins after a dropped connection.
+        guests.rejoining()
+        room._state.mutate { $0.connectionState = .reconnecting }
+        inRoom = []
+        guests.refresh()
+        XCTAssertTrue(says("Bank is on the call"))
+        // Its own connection may have dropped too, so it gets a little while to come back.
+        room._state.mutate { $0.connectionState = .connected }
+        guests.refresh()
+        XCTAssertTrue(says("Bank is on the call"))
+        guests.rejoined(seconds: 0.2)
+        guests.refresh()
+        XCTAssertTrue(says("Bank is on the call"))
+        inRoom = [bank]
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertTrue(says("Bank is on the call"))
+        // Still missing after that: it did hang up.
+        inRoom = []
+        guests.rejoined(seconds: 0.2)
+        guests.refresh()
+        XCTAssertTrue(says("Bank is on the call"))
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertTrue(says("Bank hung up."))
     }
 
     @MainActor func testEndingACallClosesWhatTheCallScreenPresented() throws {

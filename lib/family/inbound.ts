@@ -27,6 +27,9 @@ export const callerVerificationAttribute = "porch.callerVerification";
 export const forwardedVerificationHeader = "X-Porch-VerStat";
 export const verifiedCaller = "TN-Validation-Passed-A";
 const numberPattern = /^\+[1-9][0-9]{6,14}$/;
+// DisconnectReason.DUPLICATE_IDENTITY in the LiveKit protocol (not exported by this SDK): a device that lost its
+// connection joined again, and its old connection is closed. The call goes on.
+const rejoined = 2;
 // ParticipantInfo.Kind.SIP in the LiveKit protocol (not exported by this SDK).
 const sipParticipantKind = 3;
 export type InboundRoute = { householdID: string; bedsideID: string; trunkID: string };
@@ -237,6 +240,8 @@ export async function handleInboundWebhook(request: Request, dependencies: Inbou
     const now = dependencies.now?.() ?? Math.floor(Date.now() / 1000);
     if (event.event === "participant_joined" && event.participant?.kind === sipParticipantKind) {
       await joined(event, store, now, dependencies);
+    } else if (event.event === "participant_left" && event.participant?.disconnectReason === rejoined) {
+      return callJSON({ received: true });
     } else if (event.event === "room_finished" || event.event === "participant_left" || event.event === "participant_connection_aborted") {
       const rawSession = await store.get(sessionKey(room.sid));
       const session: Session | undefined = rawSession ? JSON.parse(rawSession) : undefined;
