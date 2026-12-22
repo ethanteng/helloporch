@@ -1,0 +1,69 @@
+# Weekly update pull requests, one per part of Porch. Nothing merges by itself: merging a change to package.json deploys
+# the calling server, and CI can't place a real call, so make a test call before merging a LiveKit update.
+#
+# A release has to be two weeks old before it's offered. Security fixes don't wait, and come as their own pull requests
+# (turned on in the repository's settings).
+#
+# Not covered here: Xcode, the Vercel CLI pinned in calling-server-deploy.yml, the phone adapter's Arduino core, Android's
+# targetSdk, and the Claude, speech and voice models.
+version: 2
+updates:
+  # The website and the calling server.
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday, time: '07:00', timezone: America/Los_Angeles }
+    cooldown: { default-days: 14 }
+    open-pull-requests-limit: 5
+    groups:
+      server:
+        update-types: [minor, patch]
+    ignore:
+      # Stays on the Node version CI and Vercel run.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  # The call translator. Merging doesn't deploy it: run `lk agent deploy` afterwards (translator/README.md).
+  - package-ecosystem: npm
+    directory: /translator
+    schedule: { interval: weekly, day: monday, time: '07:00', timezone: America/Los_Angeles }
+    cooldown: { default-days: 14 }
+    open-pull-requests-limit: 5
+    groups:
+      translator:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: gradle
+    directory: /android
+    schedule: { interval: weekly, day: monday, time: '07:00', timezone: America/Los_Angeles }
+    cooldown: { default-days: 14 }
+    open-pull-requests-limit: 5
+    groups:
+      android:
+        update-types: [minor, patch]
+
+  # CI fails on these until ios/scripts/generate-acknowledgements.py is run on the branch (ios/README.md).
+  - package-ecosystem: swift
+    directories: [/ios, /ios/PorchCore]
+    schedule: { interval: weekly, day: monday, time: '07:00', timezone: America/Los_Angeles }
+    cooldown: { default-days: 14 }
+    open-pull-requests-limit: 5
+    groups:
+      ios:
+        patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/*]
+    schedule: { interval: weekly, day: monday, time: '07:00', timezone: America/Los_Angeles }
+    cooldown: { default-days: 14 }
+    groups:
+      actions:
+        patterns: ['*']
+    ignore:
+      # From v6, setup-gradle's caching is proprietary and comes with Gradle's terms of use.
+      - dependency-name: gradle/actions
+        update-types: ['version-update:semver-major']
+      - dependency-name: gradle/actions/*
+        update-types: ['version-update:semver-major']
