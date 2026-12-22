@@ -70,7 +70,7 @@ Requirements for a model we support:
 | UserDefaults (`porch.*` keys) | DataStore, using the same key names |
 | Keychain, AfterFirstUnlockThisDeviceOnly | AES-GCM blob in credential-encrypted storage, key in Android Keystore |
 | Keychain, WhenUnlockedThisDeviceOnly | Keystore key with `setUnlockedDeviceRequired(true)` |
-| LiveKit Swift SDK 2.20.1 | LiveKit Android SDK (`io.livekit:livekit-android`) |
+| LiveKit Swift SDK 2.21.0 | LiveKit Android SDK (`io.livekit:livekit-android`) |
 | PushKit VoIP push | FCM high-priority data message |
 | CallKit | Jetpack Core-Telecom (`androidx.core:core-telecom`), a `CallStyle` notification with a full-screen intent, and a `phoneCall` foreground service |
 | UNUserNotification alerts | FCM notification on a `messages` channel |
