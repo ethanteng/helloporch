@@ -96,7 +96,8 @@ To set it up:
 1. Under **Settings → Actions → General**, choose **Require approval for all
    external contributors**. A pull request from a fork can change the workflow to
    ask for a Namespace Mac itself, so read its workflow changes before approving.
-2. Give Namespace's GitHub app access to this repository.
+2. Give the **Namespace Runners** GitHub app access to this repository.
+   Namespace's other app, Namespace for GitHub, doesn't supply Macs.
 3. Under **Settings → Secrets and variables → Actions → Variables**, set
    `MAC_FALLBACK` to `nscloud-macos-tahoe-arm64-6x14`. Its image must include the
    Xcode that the workflows' `DEVELOPER_DIR` names, so check [Namespace's image
@@ -104,7 +105,8 @@ To set it up:
    changing either.
 
 To turn it off, delete `MAC_FALLBACK`: everything goes back to GitHub's Macs. To
-rule out paid Macs altogether, also remove the Namespace app's access.
+rule out paid Macs altogether, also remove the Namespace Runners
+app's access.
 
 Local package/configuration checks:
 
