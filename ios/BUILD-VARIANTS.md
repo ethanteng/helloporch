@@ -45,7 +45,8 @@ TestFlight upload.
 Uploading does not itself invite testers or publish to the App Store. Keep existing
 internal/external TestFlight groups and beta review requirements.
 
-The upload runs on GitHub's `xcode-27` runner with Xcode 27.2. The script
+The upload runs on GitHub's `xcode-27` runner with Xcode 27.2, or on a paid Mac
+with `mac=namespace` ([below](#when-githubs-macs-are-slow-or-stuck)). The script
 requires iOS SDK 27.1 or later for [edge-to-edge layouts and vertical bars on
 iPhone Duo](https://developer.apple.com/iphone-duo/prepare/).
 
@@ -76,6 +77,34 @@ interface 0), and the check requires that.
 
 Do not strip a driver from an already signed archive or reuse a development
 profile for TestFlight. Build the intended variant from the start.
+
+## When GitHub's Macs are slow or stuck
+
+GitHub's Macs are free for this public repository, but it sometimes has none to
+give, and a simulator can stall the ones it does. The iOS workflows can use
+[Namespace](https://namespace.so)'s Macs instead, which charge by the minute:
+
+- **A pull request:** add the `namespace` label, then push, or close and reopen it.
+  Re-running an earlier run doesn't notice a new label. Every later push uses
+  Namespace too, until the label comes off.
+- **main:** re-run the **iPhone and iPad build**. Any re-run there uses Namespace.
+- **TestFlight:** choose `mac=namespace`. Porch's signing keys are then used on
+  Namespace's Mac. Try it with `verify_only=true` first.
+
+To set it up:
+
+1. Under **Settings → Actions → General**, choose **Require approval for all
+   external contributors**. A pull request from a fork can change the workflow to
+   ask for a Namespace Mac itself, so read its workflow changes before approving.
+2. Give Namespace's GitHub app access to this repository.
+3. Under **Settings → Secrets and variables → Actions → Variables**, set
+   `MAC_FALLBACK` to `nscloud-macos-tahoe-arm64-6x14`. Its image must include the
+   Xcode that the workflows' `DEVELOPER_DIR` names, so check [Namespace's image
+   updates](https://global.namespaceapis.com/feed/images/githubrunner.rss) when
+   changing either.
+
+To turn it off, delete `MAC_FALLBACK`: everything goes back to GitHub's Macs. To
+rule out paid Macs altogether, also remove the Namespace app's access.
 
 Local package/configuration checks:
 
