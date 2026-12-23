@@ -12,6 +12,11 @@ on:
         description: Verify profiles, signed archive, and App Store validation without uploading
         type: boolean
         default: true
+      mac:
+        description: Where to build. namespace is a paid Mac, for when GitHub's are slow, and needs the MAC_FALLBACK variable
+        type: choice
+        options: [github, namespace]
+        default: github
 
 permissions:
   contents: read
@@ -32,7 +37,7 @@ jobs:
     needs: calling-server
     # iOS 27 shows apps built with an older SDK letterboxed on iPhone Duo's inner
     # screen and pillarboxed on its outer one. macos-26 only has Xcode 26.
-    runs-on: xcode-27
+    runs-on: ${{ inputs.mac == 'namespace' && vars.MAC_FALLBACK || 'xcode-27' }}
     timeout-minutes: 30
     environment: testflight
     env:
