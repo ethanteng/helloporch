@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "PorchCore", targets: ["PorchCore"])],
     // One package per line, or Dependabot can't read the version.
     dependencies: [
-        .package(url: "https://github.com/PhoneNumberKit/PhoneNumberKit", exact: "5.0.16"),
+        .package(url: "https://github.com/PhoneNumberKit/PhoneNumberKit", exact: "5.1.0"),
     ],
     targets: [
         .target(name: "PorchCore", dependencies: [.product(name: "PhoneNumberKit", package: "PhoneNumberKit")]),
