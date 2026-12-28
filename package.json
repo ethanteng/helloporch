@@ -12,12 +12,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.18.0",
+    "@anthropic-ai/sdk": "^1.20.0",
     "@next/third-parties": "16.5.1",
     "@vercel/blob": "^2.9.0",
-    "botid": "1.5.14",
-    "livekit-client": "^2.26.2",
-    "livekit-server-sdk": "^2.20.1",
+    "botid": "1.5.15",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.20.2",
     "next": "16.5.1",
     "pdf-lib": "1.17.1",
     "react": "19.3.1",
